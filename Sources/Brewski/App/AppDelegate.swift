@@ -1,0 +1,65 @@
+import AppKit
+import BrewskiCore
+
+/// Makes sure Brewski doesn't quit halfway through something, and doesn't leave `brew` behind.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let queue = BrewQueue()
+
+    private var isClosing = false
+    private var terminationSignal: (any DispatchSourceSignal)?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // `kill` ends an app without asking it anything. Tidy up then too. Nobody may be there to
+        // answer a question, so don't ask one.
+        signal(SIGTERM, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        source.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.stopAndQuit() }
+        }
+        source.activate()
+        terminationSignal = source
+    }
+
+    /// Closing the window normally quits. Not while something runs: it goes on, and clicking
+    /// Brewski in the Dock brings the window back.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        !queue.isBusy
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard queue.isBusy else { return .terminateNow }
+        guard isClosing || confirmStopping() else { return .terminateCancel }
+        // It may have finished while the question was open.
+        guard queue.isBusy else { return .terminateNow }
+        Task {
+            await queue.close()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    private func stopAndQuit() {
+        guard !isClosing else { return }
+        isClosing = true
+        // Not `terminate` straight away: a question that is still open would block it.
+        Task {
+            await queue.close()
+            exit(0)
+        }
+    }
+
+    private func confirmStopping() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Quit while Brewski is still working?"
+        let running = queue.current.map { "“\($0.title)” isn't finished yet. Quitting stops it." }
+        let waiting = switch queue.waiting.count {
+        case 0: String?.none
+        case 1: "1 more is waiting and won't start."
+        case let count: "\(count) more are waiting and won't start."
+        }
+        alert.informativeText = [running, waiting].compactMap(\.self).joined(separator: " ")
+        alert.addButton(withTitle: "Keep Working")
+        alert.addButton(withTitle: "Stop and Quit").hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+}

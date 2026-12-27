@@ -8,6 +8,11 @@ final class HomebrewModel {
     private(set) var status: BrewStatus?
     private(set) var isChecking = false
 
+    /// Runs commands with the Homebrew that was found. `nil` when there is none that works.
+    var runner: BrewRunner? {
+        if case .found(let installation) = status { BrewRunner(executable: installation.executable) } else { nil }
+    }
+
     private let locator: BrewLocator
 
     init(locator: BrewLocator) {

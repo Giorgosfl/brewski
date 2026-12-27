@@ -1,3 +1,4 @@
+import BrewskiCore
 import SwiftUI
 
 /// The window: sidebar on the left, the chosen section on the right.
@@ -5,6 +6,7 @@ struct RootView: View {
     let homebrew: HomebrewModel
     let catalog: CatalogStore
     let search: SearchModel
+    let queue: BrewQueue
 
     @ViewState private var section: AppSection? = .browse
 
@@ -22,6 +24,7 @@ struct RootView: View {
                 HomebrewProblemBanner(homebrew: homebrew)
                 sectionContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                ActivityArea(queue: queue)
             }
             .navigationTitle((section ?? .browse).title)
         }

@@ -1,0 +1,218 @@
+import BrewskiCore
+import SwiftUI
+
+/// What `brew` is doing, at the bottom of the window. Takes no space until something has run.
+struct ActivityArea: View {
+    let queue: BrewQueue
+
+    @ViewState private var showsDetails = false
+    /// The job chosen in the list. Without a choice the output follows whatever is running.
+    @ViewState private var chosen: BrewJob.ID?
+
+    var body: some View {
+        if let latest = queue.current ?? queue.ended.last {
+            VStack(spacing: 0) {
+                Divider()
+                ActivitySummary(queue: queue, job: latest, showsDetails: $showsDetails)
+                if showsDetails {
+                    Divider()
+                    HStack(spacing: 0) {
+                        JobList(queue: queue, shown: shown(latest).id, chosen: $chosen)
+                            .frame(width: 250)
+                        Divider()
+                        JobOutput(job: shown(latest))
+                    }
+                    .frame(height: 220)
+                }
+            }
+            .background(.bar)
+        }
+    }
+
+    private func shown(_ latest: BrewJob) -> BrewJob {
+        queue.jobs.first { $0.id == chosen } ?? latest
+    }
+}
+
+/// The line that is always there while something runs, and afterwards until it is closed.
+private struct ActivitySummary: View {
+    let queue: BrewQueue
+    let job: BrewJob
+    @Binding var showsDetails: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            JobStateIcon(state: job.state)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(job.title).fontWeight(.medium)
+                    Text(job.state.title).foregroundStyle(.secondary)
+                }
+                if let detail {
+                    Text(detail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            Spacer()
+            if let others {
+                Text(others)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            Button(showsDetails ? "Hide Details" : "Show Details") { showsDetails.toggle() }
+            if job.outcome == nil {
+                Button("Cancel") { queue.cancel(job) }
+                    .disabled(job.state == .stopping)
+                    .help("Stop \(job.title)")
+            } else {
+                Button("Close") {
+                    showsDetails = false
+                    queue.clearEnded()
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    /// The reason when it couldn't start, otherwise the last thing it said.
+    private var detail: String? {
+        if case .couldNotStart(let message) = job.outcome { return message }
+        guard let line = job.output.lastLine?.trimmingCharacters(in: .whitespaces), !line.isEmpty else { return nil }
+        // Homebrew puts an arrow before its headings.
+        return line.hasPrefix("==> ") ? String(line.dropFirst(4)) : line
+    }
+
+    /// So a problem further back doesn't go unnoticed once the next one is running.
+    private var others: String? {
+        let waiting = queue.waiting.count
+        let failed = queue.ended.count { $0 !== job && $0.outcome?.isProblem == true }
+        let parts = [
+            waiting > 0 ? "\(waiting) waiting" : nil,
+            failed > 0 ? "\(failed) didn't work" : nil,
+        ].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// Everything that ran, runs or waits. A `List` only creates the rows on screen.
+private struct JobList: View {
+    let queue: BrewQueue
+    let shown: BrewJob.ID
+    @Binding var chosen: BrewJob.ID?
+
+    var body: some View {
+        ScrollViewReader { list in
+            List(queue.jobs, selection: Binding(get: { shown }, set: { chosen = $0 })) { job in
+                HStack(spacing: 8) {
+                    JobStateIcon(state: job.state)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(job.title)
+                        Text(job.state.title)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if job.state == .waiting {
+                        Button("Cancel \(job.title)", systemImage: "xmark.circle.fill") { queue.cancel(job) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .help("Don't run this")
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            // Keep the running job in sight when a long queue moves on.
+            .onChange(of: shown, initial: true) { list.scrollTo(shown) }
+        }
+    }
+}
+
+private struct JobOutput: View {
+    let job: BrewJob
+
+    var body: some View {
+        if job.output.isEmpty {
+            Text(emptyText)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            VStack(spacing: 0) {
+                if job.output.omittedLineCount > 0 {
+                    Text("The first \(job.output.omittedLineCount) lines are no longer shown.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(4)
+                }
+                // Another job is another table, which starts at the end again.
+                OutputTable(output: job.output).id(job.id)
+            }
+        }
+    }
+
+    private var emptyText: String {
+        switch job.state {
+        case .waiting: "Waiting for its turn."
+        case .running, .stopping: "Nothing to show yet."
+        case .ended(.couldNotStart(let message)): "Homebrew couldn't be started: \(message)"
+        case .ended: "There was nothing to show."
+        }
+    }
+}
+
+private struct JobStateIcon: View {
+    let state: BrewJob.State
+
+    var body: some View {
+        Group {
+            switch state {
+            case .waiting:
+                Image(systemName: "clock").foregroundStyle(.secondary)
+            case .running, .stopping:
+                ProgressView().controlSize(.small)
+            case .ended(.succeeded):
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            case .ended(.failed):
+                Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+            case .ended(.cancelled):
+                Image(systemName: "slash.circle").foregroundStyle(.secondary)
+            case .ended(.couldNotStart):
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            }
+        }
+        .frame(width: 18)
+        .accessibilityHidden(true)
+    }
+}
+
+extension BrewJob.State {
+    /// In words, so the difference isn't only in the colour of the icon.
+    fileprivate var title: String {
+        switch self {
+        case .waiting: "Waiting"
+        case .running: "Working…"
+        case .stopping: "Stopping…"
+        case .ended(.succeeded): "Done"
+        case .ended(.failed): "Didn't work"
+        case .ended(.cancelled): "Cancelled"
+        case .ended(.couldNotStart): "Couldn't start"
+        }
+    }
+}
+
+extension BrewOutcome {
+    fileprivate var isProblem: Bool {
+        switch self {
+        case .failed, .couldNotStart: true
+        case .succeeded, .cancelled: false
+        }
+    }
+}

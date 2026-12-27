@@ -1,0 +1,176 @@
+import Foundation
+import Observation
+
+/// Runs commands that change something, one at a time and in the order they were added.
+///
+/// The app has one of these. A command that fails or is cancelled doesn't affect the ones after it.
+@MainActor
+@Observable
+public final class BrewQueue {
+    /// Everything that was added, oldest first: ended, then running, then waiting.
+    /// A job that was cancelled while it waited keeps its place.
+    public private(set) var jobs: [BrewJob] = []
+
+    /// Set once Brewski is about to quit. Nothing starts any more.
+    private var isClosed = false
+    /// How often a running job shows new output. Thousands of lines then cost as much as one.
+    @ObservationIgnored private let updateInterval: Duration
+    @ObservationIgnored private let endedLimit: Int
+
+    public convenience init() {
+        self.init(updateInterval: .milliseconds(100))
+    }
+
+    init(updateInterval: Duration, endedLimit: Int = 200) {
+        self.updateInterval = updateInterval
+        self.endedLimit = endedLimit
+    }
+
+    public var current: BrewJob? { jobs.first { $0.state == .running || $0.state == .stopping } }
+    public var waiting: [BrewJob] { jobs.filter { $0.state == .waiting } }
+    public var ended: [BrewJob] { jobs.filter { $0.outcome != nil } }
+    public var isBusy: Bool { jobs.contains { $0.outcome == nil } }
+
+    /// The job for this item that is running or waiting, if there is one.
+    public func job(for item: CatalogItem.ID) -> BrewJob? {
+        jobs.first { $0.item == item && $0.outcome == nil }
+    }
+
+    /// Adds a command, and starts it if nothing else is running.
+    /// - Parameters:
+    ///   - title: What it does in plain words, for example "Install Firefox".
+    ///   - item: What it is about, so other parts of the app can find it with `job(for:)`.
+    @discardableResult
+    public func add(
+        _ title: String,
+        _ command: BrewCommand,
+        for item: CatalogItem.ID? = nil,
+        using runner: BrewRunner
+    ) -> BrewJob {
+        let job = BrewJob(title: title, command: command, item: item, runner: runner)
+        jobs.append(job)
+        if isClosed {
+            job.end(BrewResult(outcome: .cancelled, output: BrewOutput()))
+        } else {
+            startNext()
+        }
+        return job
+    }
+
+    /// Stops the job if it is running, or takes its turn away if it is waiting.
+    public func cancel(_ job: BrewJob) {
+        job.cancel()
+    }
+
+    /// For quitting: stops everything, starts nothing new and returns when nothing runs any more.
+    public func close() async {
+        isClosed = true
+        waiting.forEach { $0.cancel() }
+        if let current {
+            current.cancel()
+            _ = await current.result()
+        }
+    }
+
+    /// Forgets the jobs that have ended.
+    public func clearEnded() {
+        jobs.removeAll { $0.outcome != nil }
+    }
+
+    private func startNext() {
+        guard !isClosed, current == nil, let next = waiting.first else { return }
+        next.start(updateInterval: updateInterval)
+        Task {
+            _ = await next.result()
+            let surplus = ended.count - endedLimit
+            if surplus > 0 {
+                let oldest = Set(ended.prefix(surplus).map(\.id))
+                jobs.removeAll { oldest.contains($0.id) }
+            }
+            startNext()
+        }
+    }
+}
+
+/// One command in the queue, and what became of it.
+@MainActor
+@Observable
+public final class BrewJob: Identifiable {
+    public enum State: Hashable, Sendable {
+        case waiting
+        case running
+        /// Cancel was pressed, and `brew` is tidying up.
+        case stopping
+        case ended(BrewOutcome)
+    }
+
+    public nonisolated let id = UUID()
+    public let title: String
+    public let command: BrewCommand
+    public let item: CatalogItem.ID?
+
+    public private(set) var state = State.waiting
+    /// What it has printed. Updated a few times a second while it runs, and complete once it has ended.
+    public private(set) var output = BrewOutput()
+
+    public var outcome: BrewOutcome? {
+        if case .ended(let outcome) = state { outcome } else { nil }
+    }
+
+    @ObservationIgnored private let runner: BrewRunner
+    @ObservationIgnored private var run: BrewRun?
+    @ObservationIgnored private var waitingForResult: [CheckedContinuation<BrewResult, Never>] = []
+
+    init(title: String, command: BrewCommand, item: CatalogItem.ID?, runner: BrewRunner) {
+        self.title = title
+        self.command = command
+        self.item = item
+        self.runner = runner
+    }
+
+    /// Waits until it has ended. Can be asked for more than once, also afterwards.
+    public func result() async -> BrewResult {
+        if let outcome { return BrewResult(outcome: outcome, output: output) }
+        return await withCheckedContinuation { waitingForResult.append($0) }
+    }
+
+    fileprivate func start(updateInterval: Duration) {
+        let run = runner.start(command)
+        self.run = run
+        state = .running
+
+        let updates = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: updateInterval)
+                guard !Task.isCancelled else { return }
+                let latest = run.output
+                if latest.revision != output.revision { output = latest }
+            }
+        }
+        Task {
+            let result = await run.result()
+            updates.cancel()
+            end(result)
+        }
+    }
+
+    fileprivate func cancel() {
+        switch state {
+        case .waiting:
+            end(BrewResult(outcome: .cancelled, output: BrewOutput()))
+        case .running:
+            state = .stopping
+            run?.cancel()
+        case .stopping, .ended:
+            break
+        }
+    }
+
+    fileprivate func end(_ result: BrewResult) {
+        output = result.output
+        state = .ended(result.outcome)
+        run = nil
+        waitingForResult.forEach { $0.resume(returning: result) }
+        waitingForResult = []
+    }
+}
