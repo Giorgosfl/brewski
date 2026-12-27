@@ -264,7 +264,7 @@ import Testing
         }
     }
 
-    /// Files stay open and zombies stay around if something isn't cleaned up.
+    /// Ended processes stay around as zombies when nobody collects them.
     @Test func leavesNothingBehind() async throws {
         for _ in 0..<5 { _ = await runner.run(BrewCommand(["slow", "1", "0.01"])) }
         #expect(try children(running: "slow 1 0.01").isEmpty)

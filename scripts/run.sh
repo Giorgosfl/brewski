@@ -46,9 +46,9 @@ PLIST
 codesign --force --sign - "$app"
 
 # -n: open this copy even if another folder's Brewski is running.
-if [[ -n "${BREWSKI_BREW_PATHS:-}" ]]; then
-    open -n --env "BREWSKI_BREW_PATHS=$BREWSKI_BREW_PATHS" "$app"
-else
-    open -n "$app"
-fi
+settings=()
+for name in BREWSKI_BREW_PATHS BREWSKI_FAKE_BREW; do
+    if [[ -n "${!name:-}" ]]; then settings+=(--env "$name=${!name}"); fi
+done
+open -n ${settings[@]+"${settings[@]}"} "$app"
 echo "Opened $app"

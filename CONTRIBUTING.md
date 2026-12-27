@@ -50,6 +50,54 @@ All in `Sources/BrewskiCore/Models/`.
 - **`CatalogProviding`**: where the catalog comes from. `savedCatalog(of:)` is the copy on disk, `latestCatalog(of:)` is the newest one. Both return a `CatalogSnapshot`.
 - **`SampleCatalog`**: example items that cover every field, including the empty cases.
 
+## Running Homebrew commands
+
+`BrewRunner` and `BrewQueue` are in `Sources/BrewskiCore/Homebrew/`. The one queue is made in `AppDelegate` and handed to `RootView`; pass it on to the views that need it. `homebrew.runner` is `nil` when there is no working Homebrew.
+
+**Anything that changes something goes in the queue.** It runs one command at a time, and the activity area shows it without any extra work.
+
+```swift
+guard let runner = homebrew.runner else { return }
+let job = queue.add(
+    "Install \(item.displayName)",  // plain words, shown as is
+    BrewCommand(["install", "--cask", item.token]),
+    for: item.id,
+    using: runner
+)
+switch await job.result().outcome {
+case .succeeded: break  // look again at what is installed
+case .failed(let exitCode): break  // job.output has the full text
+case .cancelled: break  // it may be partly done, so look again too
+case .couldNotStart(let message): break
+}
+```
+
+- `queue.job(for: item.id)` is the running or waiting job for an item. Use it to show progress in a row and to avoid adding the same thing twice.
+- `queue.cancel(job)` works for running and waiting jobs. A command that finished anyway reports `.succeeded`.
+
+**Commands that only read use the runner directly**, at any time. Cancelling the task stops them. `read` keeps JSON apart from warnings; `run` gives the text.
+
+```swift
+let quiet = ["HOMEBREW_NO_AUTO_UPDATE": "1"]  // otherwise some commands update Homebrew first
+let reading = await runner.read(BrewCommand(["info", "--json=v2", "--installed"], environment: quiet))
+let plan = await runner.run(BrewCommand(["install", "--dry-run", "--cask", "firefox"], environment: quiet))
+```
+
+Good to know:
+
+- Always one argument per array element. `HOMEBREW_NO_ASK` and `HOMEBREW_NO_COLOR` are always set. `environment` is also where `SUDO_ASKPASS` can go.
+- There is no terminal and no input: a question gets no answer, and `sudo` fails at once without `SUDO_ASKPASS`.
+- Without a terminal Homebrew doesn't report how far a download is, only that it started and finished.
+- Cancel sends what Ctrl-C sends. After 10 seconds whatever is left is told to stop, and 2 seconds later ended by force. Programs running as administrator can't be stopped by force.
+- Output is limited to about the last 10,000 lines or 2 MB. `omittedLineCount` tells how much is gone.
+- Quitting while something runs asks first, then stops it. Closing the window lets it go on.
+
+To try it without touching Homebrew, `scripts/fake-brew` stands in for `brew`. This adds a Try menu, in debug builds only:
+
+```bash
+BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
+```
+
 ## Things that will catch you out
 
 - **Write `@ViewState`, not `@State`.** In the macOS 27 SDK `@State` is a macro that only full Xcode can expand. `@ViewState` is the same thing under another name (`Sources/Brewski/App/ViewState.swift`).
@@ -60,4 +108,4 @@ All in `Sources/BrewskiCore/Models/`.
 ## Rules
 
 - **Plain words in the interface.** "Apps" for casks, "Command-line tools" for formulae. No Homebrew jargon.
-- **Leave Homebrew alone.** Tests and Browse only read. Nothing may install, remove or update packages before the [checkpoint](https://github.com/Giorgosfl/brewski/issues/5) is confirmed.
+- **Leave Homebrew alone.** Tests and Browse only read. Tests of commands use `scripts/fake-brew`. Nothing may install, remove or update packages before the [checkpoint](https://github.com/Giorgosfl/brewski/issues/5) is confirmed.

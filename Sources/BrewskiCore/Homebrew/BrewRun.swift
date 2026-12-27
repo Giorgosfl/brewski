@@ -103,6 +103,8 @@ private final class Supervisor: @unchecked Sendable {
     private var readers: [Int32: any DispatchSourceRead] = [:]
     private var exitWatcher: (any DispatchSourceProcess)?
     private var stopTimer: (any DispatchSourceTimer)?
+    /// Keeps the Mac from going to sleep by itself halfway, and the app from being slowed down.
+    private var activity: (any NSObjectProtocol)?
     private var onOutput: OutputHandler?
     private var onEnd: EndHandler?
 
@@ -147,6 +149,7 @@ private final class Supervisor: @unchecked Sendable {
         }
         self.child = child
         phase = .running
+        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Running Homebrew")
         watch(child.output, isError: false)
         if let errors = child.separateErrors { watch(errors, isError: true) }
 
@@ -269,9 +272,10 @@ private final class Supervisor: @unchecked Sendable {
         stopTimer?.cancel()
         exitWatcher?.cancel()
         readers.values.forEach { $0.cancel() }
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
         let onEnd = onEnd
         // The handlers and sources hold on to this object, and this object to them.
-        (stopTimer, exitWatcher, readers, onOutput, self.onEnd) = (nil, nil, [:], nil, nil)
+        (stopTimer, exitWatcher, activity, readers, onOutput, self.onEnd) = (nil, nil, nil, [:], nil, nil)
         onEnd?(outcome)
     }
 }
