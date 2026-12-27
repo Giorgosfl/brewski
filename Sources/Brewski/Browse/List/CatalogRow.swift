@@ -1,8 +1,10 @@
 import BrewskiCore
 import SwiftUI
 
-/// One line in the list. Every row has the same three lines, which keeps scrolling smooth.
+/// One line in the list. Every row has the same three lines, so all are equally high.
 struct CatalogRow: View {
+    static let height: CGFloat = 60
+
     let item: CatalogItem
 
     var body: some View {
@@ -24,7 +26,10 @@ struct CatalogRow: View {
             }
             .lineLimit(1)
         }
-        .padding(.vertical, 3)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .overlay(alignment: .bottom) {
+            Divider().padding(.leading, 38)
+        }
         .accessibilityElement(children: .combine)
     }
 

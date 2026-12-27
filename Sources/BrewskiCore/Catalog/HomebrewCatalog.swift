@@ -14,9 +14,20 @@ public struct HomebrewCatalog: CatalogProviding {
 
     private let address: URL
     private let copies: SavedCatalogs
+    private let homebrewFolder: String
     private let fetch: Fetch
 
-    public init() {
+    /// Where Homebrew puts everything on this kind of Mac.
+    public static var standardHomebrewFolder: String {
+        #if arch(arm64)
+            "/opt/homebrew"
+        #else
+            "/usr/local"
+        #endif
+    }
+
+    /// `homebrewFolder` is written into notes that mention it.
+    public init(homebrewFolder: String = HomebrewCatalog.standardHomebrewFolder) {
         var address = URL(string: "https://formulae.brew.sh/api/")!
         var folder = URL.cachesDirectory.appending(path: "io.github.giorgosfl.brewski/Catalog")
         #if DEBUG
@@ -26,17 +37,23 @@ public struct HomebrewCatalog: CatalogProviding {
             if let other = environment["BREWSKI_CATALOG_URL"].flatMap(URL.init(string:)) { address = other }
             if let other = environment["BREWSKI_CATALOG_FOLDER"] { folder = URL(filePath: other) }
         #endif
-        self.init(address: address, folder: folder, fetch: Self.download)
+        self.init(address: address, folder: folder, homebrewFolder: homebrewFolder, fetch: Self.download)
     }
 
-    init(address: URL, folder: URL, fetch: @escaping Fetch) {
+    init(
+        address: URL,
+        folder: URL,
+        homebrewFolder: String = HomebrewCatalog.standardHomebrewFolder,
+        fetch: @escaping Fetch
+    ) {
         self.address = address
         self.copies = SavedCatalogs(folder: folder)
+        self.homebrewFolder = homebrewFolder
         self.fetch = fetch
     }
 
     @concurrent public func savedCatalog(of kind: CatalogItem.Kind) async -> CatalogSnapshot? {
-        copies.read(kind)?.snapshot
+        (copies.read(kind)?.snapshot).map(fillingInFolder)
     }
 
     @concurrent public func latestCatalog(of kind: CatalogItem.Kind) async throws -> CatalogSnapshot {
@@ -64,13 +81,23 @@ public struct HomebrewCatalog: CatalogProviding {
             let snapshot = CatalogSnapshot(kind: kind, items: items, checkedAt: now)
             // Not being able to save only means downloading again next time.
             try? copies.write(snapshot, etag: http?.value(forHTTPHeaderField: "ETag"))
-            return snapshot
+            return fillingInFolder(snapshot)
         case (304, let saved?):
             copies.markChecked(kind, at: now)
-            return CatalogSnapshot(kind: kind, items: saved.snapshot.items, checkedAt: now)
+            return fillingInFolder(CatalogSnapshot(kind: kind, items: saved.snapshot.items, checkedAt: now))
         case (let status, _):
             throw Failure.unexpectedStatus(status ?? 0)
         }
+    }
+
+    /// Done on the way out. The saved copy keeps Homebrew's own text, so it stays right if the
+    /// folder changes.
+    private func fillingInFolder(_ snapshot: CatalogSnapshot) -> CatalogSnapshot {
+        CatalogSnapshot(
+            kind: snapshot.kind,
+            items: snapshot.items.map { $0.fillingIn(homebrewFolder: homebrewFolder) },
+            checkedAt: snapshot.checkedAt
+        )
     }
 
     private static let download: Fetch = { request in

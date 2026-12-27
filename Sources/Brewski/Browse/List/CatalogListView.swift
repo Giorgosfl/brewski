@@ -12,11 +12,7 @@ struct CatalogListView: View {
 
     var body: some View {
         if !catalog.items.isEmpty {
-            List(items, selection: $selection) { item in
-                CatalogRow(item: item)
-            }
-            // Close to the real height, so the scroll bar is right before every row has been shown.
-            .environment(\.defaultMinListRowHeight, 60)
+            CatalogTable(items: items, revision: catalog.revision, selection: $selection)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 CatalogNote(catalog: catalog)
             }
