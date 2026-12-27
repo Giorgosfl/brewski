@@ -2,7 +2,12 @@
 # Stands in for `brew` in tests and when trying the app, so nothing on the Mac ever changes.
 # The first argument says how to behave. Try it in a debug build with:
 #   BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
+#
+# To pretend that something is installed, make a folder with a link to this script and the answer
+# of `brew info --installed --json=v2` in `installed.json`. Optional next to it: `formulae.txt`
+# and `casks.txt` for `brew list`, and `delay` with how many seconds reading takes.
 set -u
+here="$(dirname "$0")"
 
 case "${1:-}" in
     --version)
@@ -20,6 +25,22 @@ case "${1:-}" in
         for argument in "$@"; do echo "[$argument]"; done ;;
     environment)
         /usr/bin/env ;;
+    # What is installed. Every time is counted in `reads`, if that file is there.
+    info)
+        if [[ -e "$here/reads" ]]; then echo read >>"$here/reads"; fi
+        answer="$(cat "$here/installed.json" 2>/dev/null)" || { echo "Error: nothing to read" >&2; exit 1; }
+        if [[ -e "$here/delay" ]]; then sleep "$(cat "$here/delay")"; fi
+        printf '%s\n' "$answer" ;;
+    list)
+        case "${2:-}" in
+            --formula) cat "$here/formulae.txt" 2>/dev/null || true ;;
+            --cask) cat "$here/casks.txt" 2>/dev/null || true ;;
+        esac ;;
+    # Changes what is installed to what is in another folder. becomes <folder> [exit code]
+    becomes)
+        echo "==> Changing what is installed"
+        cp "$2"/* "$here"/
+        exit "${3:-0}" ;;
     # slow <steps> <seconds per step>
     slow)
         for ((step = 1; step <= ${2:-20}; step++)); do

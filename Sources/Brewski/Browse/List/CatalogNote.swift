@@ -8,24 +8,9 @@ struct CatalogNote: View {
 
     var body: some View {
         if let message {
-            VStack(spacing: 0) {
-                Divider()
-                HStack {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                        .accessibilityHidden(true)
-                    Text(message)
-                        .font(.callout)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
-                    Button("Try Again") {
-                        Task { await catalog.load() }
-                    }
-                    .disabled(catalog.isLoading)
-                }
-                .padding(10)
+            NoteBar(message, isBusy: catalog.isLoading) {
+                Task { await catalog.load() }
             }
-            .background(.bar)
         }
     }
 
@@ -42,5 +27,37 @@ struct CatalogNote: View {
         }
         let parts = [missing, outOfDate].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+}
+
+/// A line under a list about something that went wrong, with a way to try again.
+struct NoteBar: View {
+    private let message: String
+    private let isBusy: Bool
+    private let tryAgain: () -> Void
+
+    init(_ message: String, isBusy: Bool, tryAgain: @escaping () -> Void) {
+        self.message = message
+        self.isBusy = isBusy
+        self.tryAgain = tryAgain
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Try Again", action: tryAgain)
+                    .disabled(isBusy)
+            }
+            .padding(10)
+        }
+        .background(.bar)
     }
 }

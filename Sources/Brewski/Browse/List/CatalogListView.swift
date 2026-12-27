@@ -8,18 +8,30 @@ import SwiftUI
 struct CatalogListView: View {
     let catalog: CatalogStore
     let items: [CatalogItem]
+    let installed: InstalledStore
     @Binding var selection: CatalogItem.ID?
 
     var body: some View {
         if !catalog.items.isEmpty {
             CatalogTable(
-                items: items,
+                sections: [.init(items: items)],
                 lookAlikes: catalog.lookAlikes,
-                revision: catalog.revision,
+                installed: installed.contents,
+                place: .startsOver(unlessChanged: catalog.revision),
                 selection: $selection
             )
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                CatalogNote(catalog: catalog)
+                VStack(spacing: 0) {
+                    CatalogNote(catalog: catalog)
+                    if installed.problem != nil {
+                        NoteBar(
+                            "Couldn't check what is installed. The Installed marks may be missing or out of date.",
+                            isBusy: installed.isRefreshing
+                        ) {
+                            installed.startRefresh()
+                        }
+                    }
+                }
             }
         } else if !catalog.isLoading, !catalog.contents.missingKinds.isEmpty {
             ContentUnavailableView {

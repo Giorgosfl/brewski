@@ -26,9 +26,9 @@ These are the names other folders rely on. Keep them, and add to them freely:
 
 | Owner | Used by others |
 | --- | --- |
-| 2 | `HomebrewCatalog()`; `CatalogStore`: `init(provider:)`, `items`, `revision`, `lookAlikes`, `load()`, `item(_:)`; `CatalogListView(catalog:items:selection:)` |
+| 2 | `HomebrewCatalog()`; `CatalogStore`: `init(provider:)`, `items`, `revision`, `lookAlikes`, `load()`, `item(_:)`; `CatalogListView(catalog:items:installed:selection:)` |
 | 3 | `SearchModel`: `init()`, `Input`, `text`, `filter`, `results`, `run(over:)`; `.browseSearch(_:)`; `NoResultsView(search:)` |
-| 4 | `ItemDetailView(item:showsToken:)` |
+| 4 | `ItemDetailView(item:showsToken:installed:)` |
 
 How they fit together in `BrowseView`:
 
@@ -65,9 +65,9 @@ let job = queue.add(
     using: runner
 )
 switch await job.result().outcome {
-case .succeeded: break  // look again at what is installed
+case .succeeded: break
 case .failed(let exitCode): break  // job.output has the full text
-case .cancelled: break  // it may be partly done, so look again too
+case .cancelled: break  // it may be partly done
 case .couldNotStart(let message): break
 }
 ```
@@ -92,7 +92,41 @@ Good to know:
 - Output is limited to about the last 10,000 lines or 2 MB. `omittedLineCount` tells how much is gone.
 - Quitting while something runs asks first, then stops it. Closing the window lets it go on.
 
-To try it without touching Homebrew, `scripts/fake-brew` stands in for `brew`. This adds a Try menu, in debug builds only:
+## What is installed
+
+`InstalledStore` is in `Sources/BrewskiCore/Installed/`. There is one, made in `AppDelegate` and handed to `RootView` as `installed`. Ask it, and don't read the installed list yourself.
+
+```swift
+switch installed.state(of: item.id) {
+case .unknown: break  // not read yet, or that failed: never treat this as "not installed"
+case .notInstalled: break
+case .installed(let it):
+    it.version  // as Homebrew writes it, "26.15.1_2". `versions` has all of them
+    it.isHeld  // pinned
+    it.isExtra  // came along, not chosen. Always false for apps: Homebrew doesn't say
+    it.item  // name, description, deprecation and so on, also when it isn't in the catalog
+}
+```
+
+**It reads again by itself** after every job in the queue whatever the outcome, when Brewski becomes active, and when Homebrew is found. For anything else there is `refresh()`.
+
+- Reading takes about half a second, so a job is over slightly before its effect is known. `isCatchingUp` is true in between, without a gap: show a button as busy while `queue.job(for: id) != nil || installed.isCatchingUp`. In code, `await job.result()` and then `await installed.catchUp()`.
+- `contents` has everything: `items`, `chosen` and `extras`. It is `nil` until the first good read. A failed read sets `problem` and leaves `contents` alone.
+- For names in the output of a command use `contents.item(named:kind:)`. `brew outdated` leaves the source out of app names, and old names can turn up. For catalog items use the `id`.
+- The token of something from an unofficial source has the source in it: `someone/tools/thing`. Commands accept that.
+- Homebrew leaves items it can't load out of `info --installed`. The store adds them from `brew list`, with little more than a name.
+- `looksLike(version:)` is only for display. Go by `brew outdated` to know whether there is an update.
+- Lists of items use `CatalogTable`, which only makes the rows on screen. It takes sections with or without a title.
+
+To pretend that things are installed, see the top of `scripts/fake-brew`. In a folder with a link to it as `brew` and an `installed.json`, this shows them. The Try menu can then switch to the `installed.json` in the folder `next`:
+
+```bash
+BREWSKI_BREW_PATHS=/some/folder/brew BREWSKI_FAKE_BREW=/some/folder/brew scripts/run.sh --debug
+```
+
+## Trying commands
+
+To try commands without touching Homebrew, `scripts/fake-brew` stands in for `brew`. This adds a Try menu, in debug builds only:
 
 ```bash
 BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug

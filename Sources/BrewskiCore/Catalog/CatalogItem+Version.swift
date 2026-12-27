@@ -4,7 +4,10 @@ extension CatalogItem {
     /// that always download the newest one.
     public var friendlyVersion: String? {
         guard let version else { return nil }
-        if version == "latest" { return "Latest" }
-        return version.split(separator: ",").first.map(String.init) ?? version
+        return version == "latest" ? "Latest" : Self.friendly(version)
+    }
+
+    static func friendly(_ version: String) -> String {
+        version.split(separator: ",").first.map(String.init) ?? version
     }
 }

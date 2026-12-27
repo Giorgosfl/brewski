@@ -20,6 +20,10 @@
                     button("Fail", "fail", runner)
                     button("Not Start", "succeed", BrewRunner(executable: URL(filePath: "/nowhere/brew")))
                     Divider()
+                    // What is in the folder `next`, beside the fake `brew`.
+                    change("Change What's Installed", exitCode: 0, runner)
+                    change("Change What's Installed and Fail", exitCode: 1, runner)
+                    Divider()
                     button("Take Long", "slow 600 0.5", runner)
                     button("Print 300,000 Lines", "many 300000", runner)
                     button("Print Without End", "endless", runner)
@@ -34,6 +38,13 @@
                         }
                     }
                 }
+            }
+        }
+
+        private func change(_ title: String, exitCode: Int, _ runner: BrewRunner) -> some View {
+            Button(title) {
+                let next = runner.executable.deletingLastPathComponent().appending(path: "next")
+                queue.add(title, BrewCommand(["becomes", next.path, "\(exitCode)"]), using: runner)
             }
         }
 

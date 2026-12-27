@@ -53,14 +53,16 @@ public struct CatalogContents: Sendable {
         for snapshot in new { snapshots[snapshot.kind] = snapshot }
         guard changed else { return }
 
-        items = snapshots.values.flatMap(\.items).sorted(by: Self.isBefore)
+        items = snapshots.values.flatMap(\.items).sorted(by: CatalogItem.isBefore)
         positions = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($1.id, $0) })
-        lookAlikes = Self.lookAlikes(in: items)
+        lookAlikes = CatalogItem.lookAlikes(in: items)
         revision += 1
     }
+}
 
+extension CatalogItem {
     /// An app and a tool with the same name don't count, because their kind is always shown.
-    private static func lookAlikes(in items: [CatalogItem]) -> Set<CatalogItem.ID> {
+    static func lookAlikes(in items: [CatalogItem]) -> Set<CatalogItem.ID> {
         var firstWithName: [CatalogItem.ID: CatalogItem.ID] = [:]
         var found: Set<CatalogItem.ID> = []
         for item in items {
@@ -75,7 +77,7 @@ public struct CatalogContents: Sendable {
     }
 
     /// The order Finder would use, so `iTerm2` isn't after `Zoom`.
-    private static func isBefore(_ a: CatalogItem, _ b: CatalogItem) -> Bool {
+    static func isBefore(_ a: CatalogItem, _ b: CatalogItem) -> Bool {
         switch a.displayName.localizedStandardCompare(b.displayName) {
         case .orderedAscending: true
         case .orderedDescending: false

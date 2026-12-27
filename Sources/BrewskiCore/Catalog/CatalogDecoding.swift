@@ -18,7 +18,7 @@ enum CatalogDecoding {
     }
 
     /// `nil` where decoding failed, so one bad entry doesn't stop the others.
-    private struct Tolerant<Value: Decodable>: Decodable {
+    struct Tolerant<Value: Decodable>: Decodable {
         let value: Value?
 
         init(from decoder: any Decoder) {
@@ -26,7 +26,7 @@ enum CatalogDecoding {
         }
     }
 
-    fileprivate enum Key: String, CodingKey {
+    enum Key: String, CodingKey {
         case token, name, desc, version, versions, stable, homepage, caveats, dependencies
         case dependsOn = "depends_on"
         case cask, formula
@@ -40,9 +40,16 @@ enum CatalogDecoding {
         case disableDate = "disable_date"
         case disableReplacementCask = "disable_replacement_cask"
         case disableReplacementFormula = "disable_replacement_formula"
+        // Only in what `brew info --installed` says.
+        case installed, pinned, oldnames
+        case fullName = "full_name"
+        case fullToken = "full_token"
+        case oldTokens = "old_tokens"
+        case linkedKeg = "linked_keg"
+        case installedOnRequest = "installed_on_request"
     }
 
-    private struct Cask: Decodable {
+    struct Cask: Decodable {
         let item: CatalogItem
 
         init(from decoder: any Decoder) throws {
@@ -65,7 +72,7 @@ enum CatalogDecoding {
         }
     }
 
-    private struct Formula: Decodable {
+    struct Formula: Decodable {
         let item: CatalogItem
 
         init(from decoder: any Decoder) throws {
@@ -90,7 +97,7 @@ enum CatalogDecoding {
 
 extension KeyedDecodingContainer where Key == CatalogDecoding.Key {
     /// The one field an entry can't do without.
-    fileprivate func name(_ key: Key) throws -> String {
+    func name(_ key: Key) throws -> String {
         guard let name = text(key) else {
             throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "No name")
         }
@@ -98,20 +105,25 @@ extension KeyedDecodingContainer where Key == CatalogDecoding.Key {
     }
 
     /// `nil` if the field is missing, blank or not text.
-    fileprivate func text(_ key: Key) -> String? {
+    func text(_ key: Key) -> String? {
         guard let text = try? decode(String.self, forKey: key), !text.allSatisfy(\.isWhitespace) else { return nil }
         return text
     }
 
     /// Empty if the field is missing or not a list of text.
-    fileprivate func names(_ key: Key) -> [String] {
+    func names(_ key: Key) -> [String] {
         (try? decode([String].self, forKey: key))?.filter { !$0.allSatisfy(\.isWhitespace) } ?? []
+    }
+
+    /// `false` if the field is missing or something else.
+    func flag(_ key: Key) -> Bool {
+        (try? decode(Bool.self, forKey: key)) == true
     }
 
     // The flags decide, not the dates: some entries carry a date for something still to come.
 
     fileprivate var deprecation: CatalogItem.Notice? {
-        guard (try? decode(Bool.self, forKey: .deprecated)) == true else { return nil }
+        guard flag(.deprecated) else { return nil }
         return .init(
             reason: text(.deprecationReason),
             date: text(.deprecationDate),
@@ -120,7 +132,7 @@ extension KeyedDecodingContainer where Key == CatalogDecoding.Key {
     }
 
     fileprivate var disabling: CatalogItem.Notice? {
-        guard (try? decode(Bool.self, forKey: .disabled)) == true else { return nil }
+        guard flag(.disabled) else { return nil }
         return .init(
             reason: text(.disableReason),
             date: text(.disableDate),
