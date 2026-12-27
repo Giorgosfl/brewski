@@ -2,7 +2,7 @@
 
 A friendly Mac app for [Homebrew](https://brew.sh). Browse, install, update and remove apps without opening a terminal.
 
-> **Status:** planning. Nothing to run yet. Progress is tracked in the [issues](https://github.com/Giorgosfl/brewski/issues).
+> **Status:** early. The window opens and finds Homebrew; Browse shows a few examples. Progress is tracked in the [issues](https://github.com/Giorgosfl/brewski/issues).
 
 ## The plan
 
@@ -13,6 +13,40 @@ A friendly Mac app for [Homebrew](https://brew.sh). Browse, install, update and 
 5. **Ship it:** settings, icon and a packaged app
 
 Each step is confirmed working before the next one starts.
+
+## Build and run
+
+You need macOS 15 or later and Apple's Command Line Tools with Swift 6.2 or later. Full Xcode isn't needed.
+
+Build and open the app:
+
+```bash
+scripts/run.sh
+```
+
+It puts `Brewski.app` in `dist/`. Add `--debug` for quicker rebuilds while working on it.
+
+Only build:
+
+```bash
+swift build
+```
+
+Run the tests:
+
+```bash
+swift test
+```
+
+The tests use Swift Testing, which comes with the Command Line Tools. XCTest doesn't.
+
+To see what happens when Homebrew is missing:
+
+```bash
+BREWSKI_BREW_PATHS=/nowhere scripts/run.sh --debug
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is laid out.
 
 ## Built with
 
