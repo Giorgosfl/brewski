@@ -2,31 +2,38 @@ import BrewskiCore
 import Observation
 
 /// Holds the loaded catalog for the whole app.
-///
-/// Stub for issue 2: loads once and ignores the saved copy and any errors.
 @Observable
 final class CatalogStore {
-    private(set) var items: [CatalogItem] = []
-    /// Goes up every time `items` changes. Cheaper to compare than the items themselves.
-    private(set) var revision = 0
+    private(set) var contents = CatalogContents()
+    private(set) var isLoading = false
 
-    private let provider: any CatalogProviding
+    @ObservationIgnored private let loader: CatalogLoader
+    @ObservationIgnored private var loading: Task<Void, Never>?
 
     init(provider: any CatalogProviding) {
-        self.provider = provider
+        loader = CatalogLoader(provider: provider)
     }
 
-    func load() async {
-        guard items.isEmpty else { return }
-        var loaded: [CatalogItem] = []
-        for kind in CatalogItem.Kind.allCases {
-            loaded += (try? await provider.latestCatalog(of: kind))?.items ?? []
-        }
-        items = loaded
-        revision += 1
-    }
+    var items: [CatalogItem] { contents.items }
+    /// Goes up every time `items` changes. Cheaper to compare than the items themselves.
+    var revision: Int { contents.revision }
 
     func item(_ id: CatalogItem.ID) -> CatalogItem? {
-        items.first { $0.id == id }
+        contents.item(id)
+    }
+
+    /// Shows the saved copy, then looks for a newer one. Call it again to retry.
+    func load() async {
+        // A task of its own, so closing the window halfway doesn't look like a failure.
+        let task = loading ?? Task {
+            isLoading = true
+            for await contents in loader.load(from: contents) {
+                self.contents = contents
+            }
+            isLoading = false
+            loading = nil
+        }
+        loading = task
+        await task.value
     }
 }
