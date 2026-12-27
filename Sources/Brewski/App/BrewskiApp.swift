@@ -1,0 +1,29 @@
+import BrewskiCore
+import SwiftUI
+
+@main
+struct BrewskiApp: App {
+    @ViewState private var homebrew = HomebrewModel(locator: .forApp)
+    @ViewState private var catalog = CatalogStore(provider: HomebrewCatalog())
+    @ViewState private var search = SearchModel()
+
+    var body: some Scene {
+        Window("Brewski", id: "main") {
+            RootView(homebrew: homebrew, catalog: catalog, search: search)
+        }
+        .defaultSize(width: 1080, height: 700)
+    }
+}
+
+extension BrewLocator {
+    /// The usual places. Debug builds can look elsewhere, to try the "missing" state:
+    /// `BREWSKI_BREW_PATHS=/nowhere scripts/run.sh --debug`
+    static var forApp: BrewLocator {
+        #if DEBUG
+            if let paths = ProcessInfo.processInfo.environment["BREWSKI_BREW_PATHS"] {
+                return BrewLocator(locations: paths.split(separator: ":").map { URL(filePath: String($0)) })
+            }
+        #endif
+        return BrewLocator()
+    }
+}
