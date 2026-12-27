@@ -8,21 +8,26 @@ extension View {
     }
 }
 
-/// Stub for issue 3: has the filter, still needs the search box.
+/// The search box and the switch between All, Apps and Command-line tools.
 struct BrowseSearchModifier: ViewModifier {
     @Bindable var search: SearchModel
+    @FocusState private var isSearching: Bool
 
     func body(content: Content) -> some View {
-        content.toolbar {
-            ToolbarItem {
-                Picker("Show", selection: $search.filter) {
-                    ForEach(CatalogFilter.allCases, id: \.self) { filter in
-                        Text(filter.title).tag(filter)
-                    }
+        content
+            .toolbar {
+                ToolbarItem {
+                    FilterSwitch(filter: $search.filter)
                 }
-                .pickerStyle(.segmented)
             }
-        }
+            // The system search box brings its own clear button, and Escape empties it.
+            .searchable(text: $search.text, placement: .toolbar, prompt: "Name or what it does")
+            .searchFocused($isSearching)
+            .background {
+                Button("Find") { isSearching = true }
+                    .keyboardShortcut("f")
+                    .hidden()
+            }
     }
 }
 
