@@ -36,24 +36,39 @@ public final class SearchModel {
 
     typealias Find = @Sendable (CatalogSearch, String, CatalogFilter) async throws -> [CatalogItem]
 
+    typealias Pause = @Sendable () async throws -> Void
+
     @ObservationIgnored private let find: Find
+    /// Waits for a short break in typing. Ends early, by throwing, when cancelled.
+    @ObservationIgnored private let pause: Pause
+    /// The text of the newest run, to tell typing from a new filter or catalog.
+    @ObservationIgnored private var latestText = ""
     @ObservationIgnored private var prepared: (items: [CatalogItem], search: Task<CatalogSearch, Never>)?
     @ObservationIgnored private var latestRun = 0
 
     public convenience init() {
-        self.init { try $0.results(matching: $1, filter: $2) }
+        self.init(
+            pause: { try await Task.sleep(for: .milliseconds(200)) },
+            find: { try $0.results(matching: $1, filter: $2) }
+        )
     }
 
-    /// For tests that need to decide when a search finishes.
-    init(find: @escaping Find) {
+    /// For tests that need to decide when a pause or a search finishes.
+    init(pause: @escaping Pause = {}, find: @escaping Find) {
+        self.pause = pause
         self.find = find
     }
 
     /// Searches with the current text and filter, away from the main thread. Does nothing
     /// more once the task is cancelled or a newer run has started.
+    ///
+    /// While someone is typing it first waits for a short pause. A new filter, a new catalog
+    /// and emptying the search box take effect straight away.
     public func run(over items: [CatalogItem]) async {
         latestRun += 1
         let thisRun = latestRun
+        let isTyping = text != latestText && !text.allSatisfy(\.isWhitespace)
+        latestText = text
         guard !items.isEmpty else {
             // Nothing to search yet. An empty result would read as "no matches" as soon as
             // the catalog arrives.
@@ -61,6 +76,9 @@ public final class SearchModel {
             return
         }
         let search = preparedSearch(for: items)
+        if isTyping {
+            guard (try? await pause()) != nil, thisRun == latestRun, !Task.isCancelled else { return }
+        }
         guard let found = try? await Self.outcome(text: text, filter: filter, search: search, find: find),
             thisRun == latestRun, !Task.isCancelled
         else { return }

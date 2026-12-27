@@ -17,6 +17,8 @@ final class CatalogStore {
     var items: [CatalogItem] { contents.items }
     /// Goes up every time `items` changes. Cheaper to compare than the items themselves.
     var revision: Int { contents.revision }
+    /// Items that need Homebrew's own name next to them to tell them apart.
+    var lookAlikes: Set<CatalogItem.ID> { contents.lookAlikes }
 
     func item(_ id: CatalogItem.ID) -> CatalogItem? {
         contents.item(id)

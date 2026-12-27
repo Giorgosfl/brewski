@@ -6,6 +6,9 @@ public struct CatalogContents: Sendable {
     public private(set) var items: [CatalogItem] = []
     /// Goes up every time `items` changes, and only then.
     public private(set) var revision = 0
+    /// Items with the same name as another of their kind, such as the normal and the preview
+    /// version of an app. Only `token` always tells these apart, so show it with them.
+    public private(set) var lookAlikes: Set<CatalogItem.ID> = []
 
     private var positions: [CatalogItem.ID: Int] = [:]
     private var snapshots: [CatalogItem.Kind: CatalogSnapshot] = [:]
@@ -52,7 +55,23 @@ public struct CatalogContents: Sendable {
 
         items = snapshots.values.flatMap(\.items).sorted(by: Self.isBefore)
         positions = Dictionary(uniqueKeysWithValues: items.enumerated().map { ($1.id, $0) })
+        lookAlikes = Self.lookAlikes(in: items)
         revision += 1
+    }
+
+    /// An app and a tool with the same name don't count, because their kind is always shown.
+    private static func lookAlikes(in items: [CatalogItem]) -> Set<CatalogItem.ID> {
+        var firstWithName: [CatalogItem.ID: CatalogItem.ID] = [:]
+        var found: Set<CatalogItem.ID> = []
+        for item in items {
+            let name = CatalogItem.ID(kind: item.kind, token: item.displayName.lowercased())
+            if let first = firstWithName[name] {
+                found.formUnion([first, item.id])
+            } else {
+                firstWithName[name] = item.id
+            }
+        }
+        return found
     }
 
     /// The order Finder would use, so `iTerm2` isn't after `Zoom`.

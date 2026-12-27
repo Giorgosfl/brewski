@@ -17,15 +17,19 @@ struct NoResultsView: View {
             } description: {
                 Text(verbatim: advice(for: outcome))
             } actions: {
-                if outcome.hiddenByFilter > 0 {
+                if outcome.hiddenByFilter > 0, !typed(in: outcome).isEmpty {
                     Button("Search everything") { search.filter = .all }
                 }
             }
         }
     }
 
+    private func typed(in outcome: SearchModel.Outcome) -> String {
+        outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func title(for outcome: SearchModel.Outcome) -> String {
-        let typed = outcome.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = typed(in: outcome)
         let subject = switch outcome.filter {
         case .all: "Nothing"
         case .apps: "No apps"
@@ -35,6 +39,8 @@ struct NoResultsView: View {
     }
 
     private func advice(for outcome: SearchModel.Outcome) -> String {
+        // Nothing was typed, so the only reason is that this part of the catalog isn't here.
+        if typed(in: outcome).isEmpty { return "They haven't been loaded yet." }
         // With a hyphen that doesn't break, so the name stays on one line.
         let tools = "Command\u{2011}line tools"
         return switch (outcome.hiddenByFilter, outcome.filter) {
