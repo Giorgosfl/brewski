@@ -26,9 +26,9 @@ These are the names other folders rely on. Keep them, and add to them freely:
 
 | Owner | Used by others |
 | --- | --- |
-| 2 | `HomebrewCatalog()`; `CatalogStore`: `init(provider:)`, `items`, `revision`, `load()`, `item(_:)`; `CatalogListView(catalog:items:selection:)` |
+| 2 | `HomebrewCatalog()`; `CatalogStore`: `init(provider:)`, `items`, `revision`, `lookAlikes`, `load()`, `item(_:)`; `CatalogListView(catalog:items:selection:)` |
 | 3 | `SearchModel`: `init()`, `Input`, `text`, `filter`, `results`, `run(over:)`; `.browseSearch(_:)`; `NoResultsView(search:)` |
-| 4 | `ItemDetailView(item:)` |
+| 4 | `ItemDetailView(item:showsToken:)` |
 
 How they fit together in `BrowseView`:
 

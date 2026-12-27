@@ -5,11 +5,13 @@ import SwiftUI
 /// Everything about one app or command-line tool. `item` is `nil` when nothing is selected.
 struct ItemDetailView: View {
     let item: CatalogItem?
+    /// Adds Homebrew's own name, for items that share theirs with another.
+    let showsToken: Bool
 
     var body: some View {
         if let item {
             ScrollView {
-                ItemDetails(item: item)
+                ItemDetails(item: item, showsToken: showsToken)
                     .padding(24)
                     .frame(maxWidth: 680, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -29,12 +31,18 @@ struct ItemDetailView: View {
 /// The page itself. Anything Homebrew doesn't tell us is left out, heading included.
 private struct ItemDetails: View {
     let item: CatalogItem
+    let showsToken: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             header
             if let notice {
                 NoticeBanner(notice: notice)
+            }
+            if showsToken {
+                DetailSection("Name in Homebrew") {
+                    Text(item.token).textSelection(.enabled)
+                }
             }
             if let version {
                 DetailSection("Version") {

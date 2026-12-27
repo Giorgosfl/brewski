@@ -6,6 +6,8 @@ struct CatalogRow: View {
     static let height: CGFloat = 60
 
     let item: CatalogItem
+    /// Adds Homebrew's own name, for items that share theirs with another.
+    let showsToken: Bool
 
     var body: some View {
         HStack(spacing: 10) {
@@ -20,7 +22,7 @@ struct CatalogRow: View {
                 Text(item.summary ?? "No description")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                Text(kindAndVersion)
+                Text(lastLine)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -33,9 +35,11 @@ struct CatalogRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var kindAndVersion: String {
-        guard let version = item.friendlyVersion else { return item.kind.title }
-        return "\(item.kind.title) · \(version)"
+    /// The version comes last, so it is what gets cut off when there isn't enough room.
+    private var lastLine: String {
+        [item.kind.title, showsToken ? item.token : nil, item.friendlyVersion]
+            .compactMap(\.self)
+            .joined(separator: " · ")
     }
 }
 

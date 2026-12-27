@@ -12,7 +12,12 @@ struct CatalogListView: View {
 
     var body: some View {
         if !catalog.items.isEmpty {
-            CatalogTable(items: items, revision: catalog.revision, selection: $selection)
+            CatalogTable(
+                items: items,
+                lookAlikes: catalog.lookAlikes,
+                revision: catalog.revision,
+                selection: $selection
+            )
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 CatalogNote(catalog: catalog)
             }

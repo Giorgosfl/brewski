@@ -9,6 +9,7 @@ import SwiftUI
 /// Here a change only costs the rows on screen.
 struct CatalogTable: NSViewRepresentable {
     let items: [CatalogItem]
+    let lookAlikes: Set<CatalogItem.ID>
     /// `CatalogStore.revision`, to tell a refreshed catalog from a new search.
     let revision: Int
     @Binding var selection: CatalogItem.ID?
@@ -39,7 +40,7 @@ struct CatalogTable: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.selection = $selection
-        context.coordinator.show(items, revision: revision)
+        context.coordinator.show(items, lookAlikes: lookAlikes, revision: revision)
     }
 
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
@@ -47,6 +48,7 @@ struct CatalogTable: NSViewRepresentable {
         var selection: Binding<CatalogItem.ID?>
 
         private var items: [CatalogItem] = []
+        private var lookAlikes: Set<CatalogItem.ID> = []
         private var revision = 0
         /// The table also reports selections made from code. Those aren't the person's choice.
         private var isUpdating = false
@@ -55,10 +57,12 @@ struct CatalogTable: NSViewRepresentable {
             self.selection = selection
         }
 
-        func show(_ newItems: [CatalogItem], revision newRevision: Int) {
+        func show(_ newItems: [CatalogItem], lookAlikes newLookAlikes: Set<CatalogItem.ID>, revision newRevision: Int) {
             isUpdating = true
             defer { isUpdating = false }
 
+            let lookAlikesChanged = newLookAlikes != lookAlikes
+            lookAlikes = newLookAlikes
             // Quick when nothing changed, because both are then the same array in memory.
             if newItems != items {
                 // A refreshed catalog shouldn't move what someone is reading. A new search starts
@@ -68,6 +72,8 @@ struct CatalogTable: NSViewRepresentable {
                 revision = newRevision
                 table.reloadData()
                 scroll(to: place)
+            } else if lookAlikesChanged {
+                table.reloadData()
             }
             showSelection()
         }
@@ -92,7 +98,7 @@ struct CatalogTable: NSViewRepresentable {
             let id = selection.wrappedValue
             let selected = table.selectedRow
             if items.indices.contains(selected), items[selected].id == id { return }
-            // The selected item can be missing from the results. It then stays open in the details.
+            // The selected item can be missing from the results. `BrowseView` then closes its details.
             if let id, let row = items.firstIndex(where: { $0.id == id }) {
                 table.selectRowIndexes([row], byExtendingSelection: false)
             } else if selected >= 0 {
@@ -106,11 +112,12 @@ struct CatalogTable: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             let item = items[row]
+            let content = CatalogCell.Content(item: item, showsToken: lookAlikes.contains(item.id))
             if let cell = tableView.makeView(withIdentifier: CatalogCell.identifier, owner: nil) as? CatalogCell {
-                cell.item = item
+                cell.content = content
                 return cell
             }
-            return CatalogCell(item: item)
+            return CatalogCell(content)
         }
 
         func tableViewSelectionDidChange(_ notification: Notification) {
@@ -125,21 +132,21 @@ struct CatalogTable: NSViewRepresentable {
 private final class CatalogCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("item")
 
-    var item: CatalogItem {
-        didSet { host.rootView = content }
+    var content: Content {
+        didSet { update() }
     }
 
     override var backgroundStyle: NSView.BackgroundStyle {
         didSet {
-            if backgroundStyle != oldValue { host.rootView = content }
+            if backgroundStyle != oldValue { update() }
         }
     }
 
     private let host: NSHostingView<Content>
 
-    init(item: CatalogItem) {
-        self.item = item
-        host = NSHostingView(rootView: Content(item: item, isHighlighted: false))
+    init(_ content: Content) {
+        self.content = content
+        host = NSHostingView(rootView: content)
         super.init(frame: .zero)
         identifier = Self.identifier
         // The table decides the size, so there is no need to measure every row.
@@ -153,16 +160,19 @@ private final class CatalogCell: NSTableCellView {
         fatalError("Not used")
     }
 
-    private var content: Content {
-        Content(item: item, isHighlighted: backgroundStyle == .emphasized)
+    private func update() {
+        var content = content
+        content.isHighlighted = backgroundStyle == .emphasized
+        host.rootView = content
     }
 
     struct Content: View {
         let item: CatalogItem
-        let isHighlighted: Bool
+        let showsToken: Bool
+        var isHighlighted = false
 
         var body: some View {
-            CatalogRow(item: item)
+            CatalogRow(item: item, showsToken: showsToken)
                 .environment(\.backgroundProminence, isHighlighted ? .increased : .standard)
         }
     }

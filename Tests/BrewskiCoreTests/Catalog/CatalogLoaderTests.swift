@@ -65,6 +65,29 @@ import Testing
         #expect(contents.item(app.id) == nil)
     }
 
+    @Test func appsWithTheSameNameAreLookAlikes() async throws {
+        let normal = CatalogItem(kind: .app, token: "slack", displayName: "Slack", version: "1")
+        let beta = CatalogItem(kind: .app, token: "slack@beta", displayName: "Slack", version: "2")
+        let otherCase = CatalogItem(kind: .app, token: "slack@old", displayName: "SLACK")
+        let provider = FakeProvider(latest: [.app: [normal, app, beta, otherCase], .commandLineTool: [tool]])
+        let contents = try #require(await steps(provider).last)
+        #expect(contents.lookAlikes == [normal.id, beta.id, otherCase.id])
+    }
+
+    @Test func anAppAndAToolWithTheSameNameAreNotLookAlikes() async throws {
+        let toolNamedLikeTheApp = CatalogItem(kind: .commandLineTool, token: "beta", displayName: "beta")
+        let provider = FakeProvider(latest: [.app: [app], .commandLineTool: [toolNamedLikeTheApp]])
+        #expect(try #require(await steps(provider).last).lookAlikes.isEmpty)
+    }
+
+    @Test func lookAlikesFollowTheNewestCatalog() async throws {
+        let twin = CatalogItem(kind: .app, token: "beta@preview", displayName: "Beta")
+        let latest: [CatalogItem.Kind: [CatalogItem]] = [.app: [app], .commandLineTool: [tool]]
+        let steps = await steps(FakeProvider(saved: [app, twin, tool], latest: latest))
+        #expect(steps.first?.lookAlikes == [app.id, twin.id])
+        #expect(try #require(steps.last).lookAlikes.isEmpty)
+    }
+
     @Test func offlineShowsTheSavedCopyAsOutOfDate() async throws {
         let last = try #require(await steps(FakeProvider(saved: [app, tool])).last)
         #expect(last.items == [tool, app])

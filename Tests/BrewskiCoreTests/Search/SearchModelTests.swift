@@ -78,6 +78,53 @@ import Testing
         await run.value
         #expect(model.results == items)
     }
+
+    @Test func typingOnSearchesOnlyForTheLastText() async {
+        let gate = Gate()
+        let log = Log()
+        let model = SearchModel(pause: { await gate.wait() }) { search, text, filter in
+            await log.add(text)
+            return try search.results(matching: text, filter: filter)
+        }
+        model.text = "fire"
+        let older = Task { await model.run(over: items) }
+        await gate.waitUntilReached()
+
+        model.text = "firefox"
+        older.cancel()
+        let newer = Task { await model.run(over: items) }
+        await gate.open()
+        await older.value
+        await newer.value
+        #expect(await log.entries == ["firefox"])
+        #expect(model.outcome?.text == "firefox")
+    }
+
+    @Test func onlyTypingWaitsForAPause() async {
+        let log = Log()
+        let model = SearchModel(pause: { await log.add("pause") }) { try $0.results(matching: $1, filter: $2) }
+        await model.run(over: items)
+        #expect(await log.entries.isEmpty)
+
+        model.text = "firefox"
+        await model.run(over: items)
+        #expect(await log.entries.count == 1)
+
+        model.filter = .apps
+        await model.run(over: items)
+        await model.run(over: [SampleCatalog.git])
+        model.text = ""
+        await model.run(over: items)
+        #expect(await log.entries.count == 1)
+    }
+}
+
+private actor Log {
+    private(set) var entries: [String] = []
+
+    func add(_ entry: String) {
+        entries.append(entry)
+    }
 }
 
 /// Holds a search back until the test lets it go.
