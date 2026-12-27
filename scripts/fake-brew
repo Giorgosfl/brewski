@@ -1,0 +1,94 @@
+#!/bin/bash
+# Stands in for `brew` in tests and when trying the app, so nothing on the Mac ever changes.
+# The first argument says how to behave. Try it in a debug build with:
+#   BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
+set -u
+
+case "${1:-}" in
+    --version)
+        echo "Homebrew 0.0.0-fake" ;;
+    succeed)
+        echo "==> Fetching something"
+        echo "==> Done" ;;
+    fail)
+        echo "==> Fetching something"
+        echo "Error: something: it broke" >&2
+        exit "${2:-1}" ;;
+    # Every argument and what is in the environment, one per line.
+    arguments)
+        shift
+        for argument in "$@"; do echo "[$argument]"; done ;;
+    environment)
+        /usr/bin/env ;;
+    # slow <steps> <seconds per step>
+    slow)
+        for ((step = 1; step <= ${2:-20}; step++)); do
+            echo "==> Step $step of ${2:-20}"
+            sleep "${3:-0.5}"
+        done ;;
+    # A bar that is rewritten in place, as curl draws it.
+    progress)
+        echo "==> Downloading something"
+        for ((percent = 0; percent <= 100; percent += 2)); do
+            printf '\r%-50s %d%%' "$(printf '#%.0s' $(seq 1 $((percent / 2 + 1))))" "$percent"
+            sleep "${2:-0.05}"
+        done
+        printf '\n==> Installed\n' ;;
+    # many <lines>
+    many)
+        /usr/bin/awk -v count="${2:-200000}" 'BEGIN { for (i = 1; i <= count; i++) print "line " i " of a very long output" }' ;;
+    # Prints without an end, until it is stopped.
+    endless)
+        exec /usr/bin/yes "the same line again and again" ;;
+    asks)
+        printf 'Do you want to proceed? [y/n] '
+        if read -r answer; then echo "got: $answer"; else echo "no answer"; exit 1; fi ;;
+    # What `sudo` does to ask for a password.
+    asks-terminal)
+        if { exec 3<>/dev/tty; } 2>/dev/null; then
+            printf 'Password: ' >&3
+            read -r _ <&3
+        else
+            echo "Error: a terminal is required to read the password" >&2
+            exit 1
+        fi ;;
+    # Tidies up when asked to stop, as Homebrew does. tidy <file made while tidying up>
+    tidy)
+        trap 'echo "One sec, cleaning up..."; sleep 0.3; echo tidied >"$2"; exit 130' INT
+        echo "ready"
+        while :; do sleep 0.05; done ;;
+    # Ignores every request to stop.
+    stubborn)
+        trap '' INT TERM
+        echo "ready"
+        while :; do sleep 0.05; done ;;
+    # Finishes its work even though it was asked to stop.
+    finishes-anyway)
+        trap ':' INT
+        echo "ready"
+        for _ in 1 2 3 4 5 6; do sleep 0.1; done
+        echo "==> Done"
+        exit 0 ;;
+    # Starts helpers that would outlive it, and writes their numbers to a file:
+    # one as usual, one in its own process group and one in its own session.
+    family)
+        helper='use POSIX; my ($how, $file) = @ARGV;
+            $how eq "group" ? setpgrp(0, 0) : setsid();
+            $SIG{INT} = $SIG{TERM} = "IGNORE" if $how eq "session";
+            open(my $out, ">>", $file); print $out "$$\n"; close($out); sleep 600;'
+        sleep 600 &
+        echo $! >>"$2"
+        /usr/bin/perl -e "$helper" group "$2" &
+        /usr/bin/perl -e "$helper" session "$2" &
+        while [[ $(wc -l <"$2") -lt 3 ]]; do sleep 0.02; done
+        echo "ready"
+        wait ;;
+    # Ends well, but leaves something running that keeps its output open. leaves <file>
+    leaves)
+        sleep 600 &
+        echo $! >"$2"
+        echo "==> Done" ;;
+    *)
+        echo "Error: Unknown command: brew ${1:-}" >&2
+        exit 1 ;;
+esac
