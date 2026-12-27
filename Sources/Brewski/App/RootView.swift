@@ -5,6 +5,7 @@ import SwiftUI
 struct RootView: View {
     let homebrew: HomebrewModel
     let catalog: CatalogStore
+    let installed: InstalledStore
     let search: SearchModel
     let queue: BrewQueue
 
@@ -30,6 +31,8 @@ struct RootView: View {
         }
         .frame(minWidth: 860, minHeight: 480)
         .task { await homebrew.refresh() }
+        // As soon as Homebrew is found, also when that is later than the start.
+        .task(id: homebrew.runner) { await installed.refresh() }
         // Loaded here, not in Browse, so changing section doesn't interrupt it.
         .task { await catalog.load() }
     }
@@ -37,9 +40,9 @@ struct RootView: View {
     @ViewBuilder private var sectionContent: some View {
         switch section ?? .browse {
         case .browse:
-            BrowseView(catalog: catalog, search: search)
+            BrowseView(catalog: catalog, installed: installed, search: search)
         case .installed:
-            ComingSoonView(section: .installed, message: "This is where you'll see everything Homebrew has installed on your Mac.")
+            InstalledView(installed: installed, catalog: catalog, homebrew: homebrew)
         case .updates:
             ComingSoonView(section: .updates, message: "This is where you'll find new versions of what you've installed.")
         case .health:

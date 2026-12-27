@@ -141,3 +141,25 @@ import Testing
         await #expect(throws: InstalledProblem(details: "No such file or directory")) { try await missing.read() }
     }
 }
+
+@Suite struct InstalledVersionTests {
+    private func installed(_ version: String?) -> InstalledItem {
+        InstalledItem(item: CatalogItem(kind: .app, token: "sample", displayName: "Sample"), version: version)
+    }
+
+    @Test(arguments: [
+        ("26.15.1_2", "26.15.1_2"), ("1.101.68.0,201.68", "1.101.68.0"), ("latest", nil), (nil, nil),
+    ] as [(String?, String?)])
+    func friendly(version: String?, expected: String?) {
+        #expect(installed(version).friendlyVersion == expected)
+    }
+
+    @Test func looksPastTheRevision() {
+        #expect(installed("26.15.1_2").looksLike(version: "26.15.1"))
+        #expect(installed("26.15.1").looksLike(version: "26.15.1"))
+        #expect(!installed("26.15.1_2").looksLike(version: "26.15"))
+        #expect(!installed("1.0_beta").looksLike(version: "1.0"))
+        #expect(!installed(nil).looksLike(version: "1.0"))
+        #expect(!installed("1.0").looksLike(version: nil))
+    }
+}

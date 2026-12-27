@@ -7,11 +7,13 @@ struct ItemDetailView: View {
     let item: CatalogItem?
     /// Adds Homebrew's own name, for items that share theirs with another.
     let showsToken: Bool
+    /// Set when it is on this Mac.
+    let installed: InstalledItem?
 
     var body: some View {
         if let item {
             ScrollView {
-                ItemDetails(item: item, showsToken: showsToken)
+                ItemDetails(item: item, showsToken: showsToken, installed: installed)
                     .padding(24)
                     .frame(maxWidth: 680, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -32,6 +34,7 @@ struct ItemDetailView: View {
 private struct ItemDetails: View {
     let item: CatalogItem
     let showsToken: Bool
+    let installed: InstalledItem?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -44,8 +47,13 @@ private struct ItemDetails: View {
                     Text(item.token).textSelection(.enabled)
                 }
             }
+            if let installed {
+                DetailSection("Installed version") {
+                    InstalledVersion(installed: installed)
+                }
+            }
             if let version {
-                DetailSection("Version") {
+                DetailSection(installed == nil ? "Version" : "Newest version in Homebrew") {
                     Text(version).textSelection(.enabled)
                 }
             }
@@ -77,11 +85,14 @@ private struct ItemDetails: View {
                 .font(.largeTitle.bold())
                 .textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
-            Label(item.kind.label, systemImage: item.kind.symbol)
-                .foregroundStyle(.secondary)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(item.kind.label)
-                .accessibilityAddTraits(.isStaticText)
+            HStack(spacing: 12) {
+                Label(item.kind.label, systemImage: item.kind.symbol)
+                    .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(item.kind.label)
+                    .accessibilityAddTraits(.isStaticText)
+                if installed != nil { ItemMark.installed }
+            }
             if let summary {
                 Text(summary)
                     .font(.title3)
@@ -112,6 +123,8 @@ private struct ItemDetails: View {
 
     /// Many apps have no version number in Homebrew, only the word `latest`.
     private var version: String? {
+        // Already there as the installed version.
+        if installed?.looksLike(version: item.version) == true { return nil }
         let version = item.version?.trimmedOrNil
         return version == "latest" ? "Always the latest" : version
     }
@@ -126,8 +139,40 @@ private struct ItemDetails: View {
     }
 
     private var hasNothingToTell: Bool {
-        notice == nil && summary == nil && version == nil && homepage == nil
+        installed == nil && notice == nil && summary == nil && version == nil && homepage == nil
             && item.dependencies.isEmpty && caveats == nil
+    }
+}
+
+/// The version on this Mac exactly as Homebrew writes it, and anything special about it.
+private struct InstalledVersion: View {
+    let installed: InstalledItem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(version).textSelection(.enabled)
+            if !others.isEmpty {
+                Text("Also on this Mac: \(others.joined(separator: ", "))").textSelection(.enabled)
+            }
+            if installed.isHeld {
+                Text("Held at this version, so updates leave it alone.")
+            }
+            if installed.isExtra {
+                Text("Came along because something else needs it.")
+            }
+        }
+    }
+
+    private var version: String {
+        switch installed.version {
+        case "latest": "Homebrew doesn't keep track of its version."
+        case let version?: version
+        case nil: "Homebrew can't tell which version this is."
+        }
+    }
+
+    private var others: [String] {
+        installed.versions.filter { $0 != installed.version }
     }
 }
 

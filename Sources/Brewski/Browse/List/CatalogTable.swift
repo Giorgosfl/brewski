@@ -8,14 +8,35 @@ import SwiftUI
 /// change. With the full catalog, a search that reorders it froze the app for up to seconds.
 /// Here a change only costs the rows on screen.
 struct CatalogTable: NSViewRepresentable {
-    let items: [CatalogItem]
+    /// Rows that belong together. The title is a row of its own.
+    struct Section: Equatable {
+        var title: String?
+        let items: [CatalogItem]
+
+        /// How many rows it takes, title included.
+        var rowCount: Int { items.count + (title == nil ? 0 : 1) }
+    }
+
+    /// Where to scroll to when the items change.
+    enum Place: Equatable {
+        /// To the top, where the best matches of a new search are. But if the number is another
+        /// one, the catalog itself was refreshed, and what someone is reading stays where it is.
+        case startsOver(unlessChanged: Int)
+        case stays
+    }
+
+    let sections: [Section]
     let lookAlikes: Set<CatalogItem.ID>
-    /// `CatalogStore.revision`, to tell a refreshed catalog from a new search.
-    let revision: Int
+    /// To mark what is installed. `nil` while that isn't known.
+    let installed: InstalledContents?
+    var showsInstalledVersion = false
+    let place: Place
     @Binding var selection: CatalogItem.ID?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(selection: $selection)
+        sections.contains { $0.title != nil }
+            ? TitledCoordinator(selection: $selection)
+            : Coordinator(selection: $selection)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -27,6 +48,7 @@ struct CatalogTable: NSViewRepresentable {
         table.intercellSpacing = .zero
         table.backgroundColor = .clear
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        table.floatsGroupRows = false
         table.setAccessibilityLabel("Apps and command-line tools")
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
@@ -40,16 +62,18 @@ struct CatalogTable: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.selection = $selection
-        context.coordinator.show(items, lookAlikes: lookAlikes, revision: revision)
+        context.coordinator.show(self)
     }
 
-    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let table = NSTableView()
         var selection: Binding<CatalogItem.ID?>
 
-        private var items: [CatalogItem] = []
+        private var sections: [Section] = []
         private var lookAlikes: Set<CatalogItem.ID> = []
-        private var revision = 0
+        private var installed: InstalledContents?
+        private var showsInstalledVersion = false
+        private var place = Place.startsOver(unlessChanged: 0)
         /// The table also reports selections made from code. Those aren't the person's choice.
         private var isUpdating = false
 
@@ -57,38 +81,85 @@ struct CatalogTable: NSViewRepresentable {
             self.selection = selection
         }
 
-        func show(_ newItems: [CatalogItem], lookAlikes newLookAlikes: Set<CatalogItem.ID>, revision newRevision: Int) {
+        func show(_ new: CatalogTable) {
             isUpdating = true
             defer { isUpdating = false }
 
-            let lookAlikesChanged = newLookAlikes != lookAlikes
-            lookAlikes = newLookAlikes
-            // Quick when nothing changed, because both are then the same array in memory.
-            if newItems != items {
-                // A refreshed catalog shouldn't move what someone is reading. A new search starts
-                // at the top, where its best matches are.
-                let place = newRevision == revision ? nil : topRow
-                items = newItems
-                revision = newRevision
+            let marksChanged = new.lookAlikes != lookAlikes || new.installed != installed
+            lookAlikes = new.lookAlikes
+            installed = new.installed
+            showsInstalledVersion = new.showsInstalledVersion
+            // Quick when nothing changed, because both are then the same arrays in memory.
+            if new.sections != sections {
+                let isNewSearch = new.place != .stays && new.place == place
+                let top = isNewSearch ? nil : topRow
+                sections = new.sections
+                // Only now: a refreshed catalog has its new number before its items get here.
+                place = new.place
                 table.reloadData()
-                scroll(to: place)
-            } else if lookAlikesChanged {
-                table.reloadData()
+                scroll(to: top)
+            } else if marksChanged {
+                updateRows()
             }
             showSelection()
+        }
+
+        /// Only the rows that exist. The others are made with the right marks when they are needed.
+        private func updateRows() {
+            table.enumerateAvailableRowViews { rowView, row in
+                guard let item = self.item(at: row), let cell = rowView.view(atColumn: 0) as? CatalogCell else { return }
+                cell.content = self.content(for: item)
+            }
+        }
+
+        // MARK: Rows
+
+        /// `nil` for a title.
+        private func item(at row: Int) -> CatalogItem? {
+            var index = row
+            for section in sections {
+                if index < section.rowCount {
+                    if section.title != nil { index -= 1 }
+                    return section.items.indices.contains(index) ? section.items[index] : nil
+                }
+                index -= section.rowCount
+            }
+            return nil
+        }
+
+        func title(at row: Int) -> String? {
+            var first = 0
+            for section in sections {
+                if row == first, let title = section.title { return title }
+                first += section.rowCount
+            }
+            return nil
+        }
+
+        private func row(of id: CatalogItem.ID) -> Int? {
+            var first = 0
+            for section in sections {
+                if let index = section.items.firstIndex(where: { $0.id == id }) {
+                    return first + index + (section.title == nil ? 0 : 1)
+                }
+                first += section.rowCount
+            }
+            return nil
         }
 
         /// The item at the top of the window, and how far it is scrolled out of view.
         private var topRow: (id: CatalogItem.ID, offset: CGFloat)? {
             let top = table.visibleRect.minY
-            let row = table.row(at: NSPoint(x: 0, y: top))
-            guard top > 0, items.indices.contains(row) else { return nil }
-            return (items[row].id, top - table.rect(ofRow: row).minY)
+            var row = table.row(at: NSPoint(x: 0, y: top))
+            guard top > 0, row >= 0 else { return nil }
+            if title(at: row) != nil { row += 1 }
+            guard let item = item(at: row) else { return nil }
+            return (item.id, top - table.rect(ofRow: row).minY)
         }
 
         private func scroll(to place: (id: CatalogItem.ID, offset: CGFloat)?) {
             var top: CGFloat = 0
-            if let place, let row = items.firstIndex(where: { $0.id == place.id }) {
+            if let place, let row = row(of: place.id) {
                 top = table.rect(ofRow: row).minY + place.offset
             }
             table.scroll(NSPoint(x: 0, y: top))
@@ -97,9 +168,9 @@ struct CatalogTable: NSViewRepresentable {
         private func showSelection() {
             let id = selection.wrappedValue
             let selected = table.selectedRow
-            if items.indices.contains(selected), items[selected].id == id { return }
-            // The selected item can be missing from the results. `BrowseView` then closes its details.
-            if let id, let row = items.firstIndex(where: { $0.id == id }) {
+            if selected >= 0, let item = item(at: selected), item.id == id { return }
+            // The selected item can be missing here. The section then closes its details.
+            if let id, let row = row(of: id) {
                 table.selectRowIndexes([row], byExtendingSelection: false)
             } else if selected >= 0 {
                 table.deselectAll(nil)
@@ -107,12 +178,12 @@ struct CatalogTable: NSViewRepresentable {
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int {
-            items.count
+            sections.reduce(0) { $0 + $1.rowCount }
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            let item = items[row]
-            let content = CatalogCell.Content(item: item, showsToken: lookAlikes.contains(item.id))
+            guard let item = item(at: row) else { return title(at: row).map(TitleCell.init) }
+            let content = content(for: item)
             if let cell = tableView.makeView(withIdentifier: CatalogCell.identifier, owner: nil) as? CatalogCell {
                 cell.content = content
                 return cell
@@ -120,11 +191,59 @@ struct CatalogTable: NSViewRepresentable {
             return CatalogCell(content)
         }
 
+        private func content(for item: CatalogItem) -> CatalogCell.Content {
+            CatalogCell.Content(
+                item: item,
+                showsToken: lookAlikes.contains(item.id),
+                installed: installed?.item(item.id),
+                showsInstalledVersion: showsInstalledVersion
+            )
+        }
+
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isUpdating else { return }
             let row = table.selectedRow
-            selection.wrappedValue = items.indices.contains(row) ? items[row].id : nil
+            selection.wrappedValue = row >= 0 ? item(at: row)?.id : nil
         }
+    }
+
+    /// Titles have another height. Apart, because a table that can ask for heights asks for the
+    /// height of every row, and Browse has thousands that are all the same.
+    final class TitledCoordinator: Coordinator {
+        func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+            title(at: row) == nil ? CatalogRow.height : 32
+        }
+
+        func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
+            title(at: row) != nil
+        }
+
+        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+            title(at: row) == nil
+        }
+    }
+}
+
+/// The title above a group of rows.
+private final class TitleCell: NSTableCellView {
+    init(_ title: String) {
+        super.init(frame: .zero)
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
+        label.textColor = .secondaryLabelColor
+        label.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(label)
+        textField = label
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("Not used")
     }
 }
 
@@ -169,10 +288,17 @@ private final class CatalogCell: NSTableCellView {
     struct Content: View {
         let item: CatalogItem
         let showsToken: Bool
+        let installed: InstalledItem?
+        let showsInstalledVersion: Bool
         var isHighlighted = false
 
         var body: some View {
-            CatalogRow(item: item, showsToken: showsToken)
+            CatalogRow(
+                item: item,
+                showsToken: showsToken,
+                installed: installed,
+                showsInstalledVersion: showsInstalledVersion
+            )
                 .environment(\.backgroundProminence, isHighlighted ? .increased : .standard)
         }
     }

@@ -5,6 +5,7 @@ import SwiftUI
 /// this file only connects them.
 struct BrowseView: View {
     let catalog: CatalogStore
+    let installed: InstalledStore
     let search: SearchModel
 
     @ViewState private var selection: CatalogItem.ID?
@@ -15,7 +16,8 @@ struct BrowseView: View {
                 .frame(minWidth: 280, idealWidth: 360, maxWidth: 480, maxHeight: .infinity)
             ItemDetailView(
                 item: selection.flatMap(catalog.item),
-                showsToken: selection.map(catalog.lookAlikes.contains) ?? false
+                showsToken: selection.map(catalog.lookAlikes.contains) ?? false,
+                installed: selection.flatMap(installed.item)
             )
                 .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
                 // Extra room goes to the details, so the divider stays put when content changes.
@@ -47,7 +49,12 @@ struct BrowseView: View {
                     CatalogNote(catalog: catalog)
                 }
         } else {
-            CatalogListView(catalog: catalog, items: search.results ?? [], selection: $selection)
+            CatalogListView(
+                catalog: catalog,
+                items: search.results ?? [],
+                installed: installed,
+                selection: $selection
+            )
         }
     }
 }

@@ -3,7 +3,10 @@ import BrewskiCore
 
 /// Makes sure Brewski doesn't quit halfway through something, and doesn't leave `brew` behind.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let homebrew = HomebrewModel(locator: .forApp)
     let queue = BrewQueue()
+    /// Made here and not in the window, because jobs go on when the window is closed.
+    private(set) lazy var installed = InstalledStore(queue: queue) { [homebrew] in homebrew.runner }
 
     private var isClosing = false
     private var terminationSignal: (any DispatchSourceSignal)?
@@ -18,6 +21,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         source.activate()
         terminationSignal = source
+    }
+
+    /// Something may have been installed or removed in a terminal in the meantime. Looking takes
+    /// about half a second, in the background, and only changes the window if something did.
+    func applicationDidBecomeActive(_ notification: Notification) {
+        installed.startRefresh()
     }
 
     /// Closing the window normally quits. Not while something runs: it goes on, and clicking
