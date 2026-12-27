@@ -1,0 +1,51 @@
+/// Everything installed at one moment.
+public struct InstalledContents: Hashable, Sendable {
+    /// Apps and command-line tools together, by name.
+    public let items: [InstalledItem]
+    /// What the person chose to install, by name.
+    public let chosen: [CatalogItem]
+    /// What came along because something else needs it, by name.
+    public let extras: [CatalogItem]
+    /// Items with the same name as another of their kind. See `CatalogContents.lookAlikes`.
+    public let lookAlikes: Set<CatalogItem.ID>
+
+    private let positions: [CatalogItem.ID: Int]
+    private let positionsByName: [CatalogItem.ID: Int]
+
+    public init(_ unsorted: [InstalledItem]) {
+        var positions: [CatalogItem.ID: Int] = [:]
+        var byName: [CatalogItem.ID: Int] = [:]
+        var items: [InstalledItem] = []
+        for item in unsorted.sorted(by: { CatalogItem.isBefore($0.item, $1.item) }) where positions[item.id] == nil {
+            positions[item.id] = items.count
+            items.append(item)
+        }
+        // Current names win from old ones.
+        for names in [{ [$0.item.token] }, { [$0.shortName] }, { $0.oldNames }] as [(InstalledItem) -> [String]] {
+            for (position, item) in items.enumerated() {
+                for name in names(item) {
+                    let id = CatalogItem.ID(kind: item.id.kind, token: name)
+                    if byName[id] == nil { byName[id] = position }
+                }
+            }
+        }
+        self.items = items
+        self.positions = positions
+        positionsByName = byName
+        chosen = items.filter { !$0.isExtra }.map(\.item)
+        extras = items.filter(\.isExtra).map(\.item)
+        lookAlikes = CatalogItem.lookAlikes(in: items.map(\.item))
+    }
+
+    public var isEmpty: Bool { items.isEmpty }
+
+    public func item(_ id: CatalogItem.ID) -> InstalledItem? {
+        positions[id].map { items[$0] }
+    }
+
+    /// For names in the output of a command. Homebrew leaves the source out of some of them, and
+    /// something that was renamed can still have its old name. Use `item(_:)` for catalog items.
+    public func item(named name: String, kind: CatalogItem.Kind) -> InstalledItem? {
+        positionsByName[.init(kind: kind, token: name)].map { items[$0] }
+    }
+}

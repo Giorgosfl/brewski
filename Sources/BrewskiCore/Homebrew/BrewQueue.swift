@@ -16,6 +16,7 @@ public final class BrewQueue {
     /// How often a running job shows new output. Thousands of lines then cost as much as one.
     @ObservationIgnored private let updateInterval: Duration
     @ObservationIgnored private let endedLimit: Int
+    @ObservationIgnored private var endHandlers: [(BrewJob) -> Void] = []
 
     public convenience init() {
         self.init(updateInterval: .milliseconds(100))
@@ -36,6 +37,12 @@ public final class BrewQueue {
         jobs.first { $0.item == item && $0.outcome == nil }
     }
 
+    /// Calls `handler` every time a job ends, whatever its outcome, before anything else gets to
+    /// see that it has. Not while quitting.
+    func whenJobEnds(_ handler: @escaping (BrewJob) -> Void) {
+        endHandlers.append(handler)
+    }
+
     /// Adds a command, and starts it if nothing else is running.
     /// - Parameters:
     ///   - title: What it does in plain words, for example "Install Firefox".
@@ -52,6 +59,10 @@ public final class BrewQueue {
         if isClosed {
             job.end(BrewResult(outcome: .cancelled, output: BrewOutput()))
         } else {
+            job.whenEnded = { [weak self] job in
+                guard let self, !isClosed else { return }
+                endHandlers.forEach { $0(job) }
+            }
             startNext()
         }
         return job
@@ -119,6 +130,7 @@ public final class BrewJob: Identifiable {
 
     @ObservationIgnored private let runner: BrewRunner
     @ObservationIgnored private var run: BrewRun?
+    @ObservationIgnored fileprivate var whenEnded: ((BrewJob) -> Void)?
     @ObservationIgnored private var waitingForResult: [CheckedContinuation<BrewResult, Never>] = []
 
     init(title: String, command: BrewCommand, item: CatalogItem.ID?, runner: BrewRunner) {
@@ -170,6 +182,8 @@ public final class BrewJob: Identifiable {
         output = result.output
         state = .ended(result.outcome)
         run = nil
+        whenEnded?(self)
+        whenEnded = nil
         waitingForResult.forEach { $0.resume(returning: result) }
         waitingForResult = []
     }
