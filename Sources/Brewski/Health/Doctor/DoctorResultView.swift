@@ -1,75 +1,63 @@
 import BrewskiCore
 import SwiftUI
 
-/// What the check found. `DoctorReport` has all the words. Belongs in a scroll view.
+/// What the check found, with its own title. For among other things. Belongs in a scroll view.
 struct DoctorResultView: View {
+    let result: Doctor.Result
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(result.report.headline).look(.heading).accessibilityAddTraits(.isHeader)
+                Text("\(result.report.summary) Checked \(result.date.inWords).")
+                    .look(.body).foregroundStyle(Look.secondText).lineSpacing(2).textSelection(.enabled)
+            }
+            DoctorFindings(result: result)
+        }
+    }
+}
+
+/// Everything it found, what has to be done something about first. `DoctorReport` has all the words.
+struct DoctorFindings: View {
     let result: Doctor.Result
 
     private var report: DoctorReport { result.report }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Image(systemName: symbol).foregroundStyle(tint).font(.title2).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(report.headline).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text(report.summary).textSelection(.enabled)
-                    Text("Checked \(result.date.inWords)").font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            // At most a few dozen: Homebrew has that many checks.
+            ForEach(Array(report.findings.enumerated()), id: \.element) { index, finding in
+                if index == 0 || report.findings[index - 1].weight != finding.weight {
+                    SectionTitle(
+                        finding.weight.title,
+                        note: report.findings.count { $0.weight == finding.weight }.formatted())
+                        .padding(.top, index == 0 ? 0 : 10)
                 }
-            }
-            ForEach(DoctorFinding.Weight.allCases, id: \.self) { weight in
-                let findings = report.findings.filter { $0.weight == weight }
-                if !findings.isEmpty {
-                    Text(weight.title).font(.headline).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
-                    // There are at most a few dozen: Homebrew has that many checks.
-                    ForEach(findings) { FindingRow(finding: $0) }
-                }
+                FindingCard(finding: finding, number: index + 1)
             }
             HomebrewSaid(title: "Everything Homebrew Said", words: report.words, isOpen: report.verdict == .unclear)
+                .padding(.top, 4)
         }
         // Another check begins with everything closed.
         .id(result.date)
         .onAppear { AccessibilityNotification.Announcement(report.headline).post() }
     }
-
-    private var symbol: String {
-        switch report.verdict {
-        case .ready: "checkmark.circle.fill"
-        case .failed: "xmark.octagon.fill"
-        case .unclear: "questionmark.circle.fill"
-        case .findings: worst.symbol
-        }
-    }
-
-    private var tint: Color {
-        switch report.verdict {
-        case .ready: .green
-        case .failed: .red
-        case .unclear: .secondary
-        case .findings: worst.tint
-        }
-    }
-
-    private var worst: DoctorFinding.Weight { report.findings.first?.weight ?? .unknown }
 }
 
-private struct FindingRow: View {
+private struct FindingCard: View {
     let finding: DoctorFinding
+    let number: Int
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: finding.weight.symbol)
-                .foregroundStyle(finding.weight.tint)
-                .frame(width: 20)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(finding.title).font(finding.weight == .harmless ? .body : .headline)
-                Text(finding.explanation).foregroundStyle(.secondary)
-                if let advice = finding.advice { Text(advice) }
-                ForEach(finding.commands, id: \.self) { CommandToCopy(command: $0) }
-                HomebrewSaid(title: "What Homebrew Said", words: finding.words.output, isOpen: finding.weight == .unknown)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        NumberedCard(number: number, isWarning: finding.weight == .problem) {
+            Text(finding.title).look(.sectionTitle)
+            Text(finding.explanation).look(.description).foregroundStyle(Look.secondText).lineSpacing(2)
+            if let advice = finding.advice { Text(advice).look(.description).lineSpacing(2).padding(.top, 2) }
+            ForEach(finding.commands, id: \.self) { CommandToCopy(command: $0).padding(.top, 4) }
+            HomebrewSaid(title: "What Homebrew Said", words: finding.words.output, isOpen: finding.weight == .unknown)
+                .padding(.top, 4)
+        } button: {
+            EmptyView()
         }
         .textSelection(.enabled)
     }
@@ -88,32 +76,23 @@ struct HomebrewSaid: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Button(title, systemImage: isShown ? "chevron.down" : "chevron.right") { isShown.toggle() }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .accessibilityHint(isShown ? "Hides it" : "Shows it")
+        VStack(alignment: .leading, spacing: 8) {
+            Button { isShown.toggle() } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: isShown ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9.5, weight: .bold))
+                        .frame(width: 10)
+                    Text(title).layoutPriority(1)
+                    if !isShown, let line = words.lines.first(where: { !$0.isEmpty }) {
+                        Text(line).look(.output).fontWeight(.regular).truncationMode(.tail)
+                    }
+                }
+                .lineLimit(1)
             }
-            .font(.callout)
+            .buttonStyle(.text)
+            .accessibilityLabel(title)
+            .accessibilityHint(isShown ? "Hides it" : "Shows it")
             if isShown { HomebrewWords(title: "Check my Homebrew", words: words) }
-        }
-    }
-}
-
-extension DoctorFinding.Weight {
-    fileprivate var symbol: String {
-        switch self {
-        case .problem: "exclamationmark.triangle.fill"
-        case .unknown: "questionmark.circle"
-        case .harmless: "info.circle"
-        }
-    }
-
-    fileprivate var tint: Color {
-        switch self {
-        case .problem: .orange
-        case .unknown, .harmless: .secondary
         }
     }
 }

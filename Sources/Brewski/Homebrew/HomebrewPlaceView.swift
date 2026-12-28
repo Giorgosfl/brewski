@@ -10,9 +10,14 @@ struct HomebrewPlaceView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(HomebrewPlaceWording.title(homebrew)).font(.headline).accessibilityAddTraits(.isHeader)
-            Text(HomebrewPlaceWording.current(homebrew)).foregroundStyle(.secondary).textSelection(.enabled)
-            Text(HomebrewPlaceWording.warning)
+            Text(HomebrewPlaceWording.title(homebrew)).look(.sectionTitle).accessibilityAddTraits(.isHeader)
+            Group {
+                Text(HomebrewPlaceWording.current(homebrew)).textSelection(.enabled)
+                Text(HomebrewPlaceWording.warning)
+            }
+            .look(.description)
+            .foregroundStyle(Look.secondText)
+            .lineSpacing(2)
             HStack(spacing: 8) {
                 Button("Choose Where It Is…") { Task { await choose() } }
                 if homebrew.chosen != nil {
@@ -20,12 +25,12 @@ struct HomebrewPlaceView: View {
                         .help("Forget the choice, and look in the usual places")
                 }
             }
+            .buttonStyle(.look())
             .disabled(isChoosing || homebrew.isChecking)
+            .padding(.top, 2)
             if let refusal = homebrew.refusal {
-                Label {
+                NoteBox(tone: .warning, symbol: "exclamationmark.triangle") {
                     Text(refusal.explanation).textSelection(.enabled)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                 }
             }
         }

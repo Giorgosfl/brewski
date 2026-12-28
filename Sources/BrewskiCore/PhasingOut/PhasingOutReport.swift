@@ -21,8 +21,7 @@ public struct PhasingOutReport: Sendable {
 
     /// Whether each of them is gone from the official list.
     private let found: [CatalogItem.ID: (item: InstalledItem, isGone: Bool)]
-    /// Only there when something was found.
-    private let dependents: Dependents?
+    private let contents: InstalledContents
 
     public var isEmpty: Bool { found.isEmpty }
 
@@ -32,7 +31,7 @@ public struct PhasingOutReport: Sendable {
             // What needs it is only looked up when someone asks, so not for the whole list.
             Entry(
                 installed: item, stage: Self.stage(item, isGone: isGone), isGone: isGone,
-                neededBy: dependents?.of(id) ?? [])
+                neededBy: contents.dependents(of: id))
         }
     }
 
@@ -63,40 +62,10 @@ public struct PhasingOutReport: Sendable {
             }
         }
         self.found = found
-        dependents = found.isEmpty ? nil : Dependents(installed)
+        contents = installed
         self.unavailable = unavailable
         self.phasingOut = phasingOut
         self.unclear = unclear
         unapprovedIDs = Set(installed.unapproved.map(\.id))
-    }
-}
-
-/// Which installed things need which, looked up from the other side.
-private struct Dependents {
-    private let installed: InstalledContents
-    private var direct: [CatalogItem.ID: [CatalogItem.ID]] = [:]
-
-    init(_ installed: InstalledContents) {
-        self.installed = installed
-        for item in installed.items {
-            for need in item.needs {
-                // Homebrew can use an old name here, or leave out the source.
-                guard let id = installed.item(named: need.token, kind: need.kind)?.id, id != item.id else { continue }
-                direct[id, default: []].append(item.id)
-            }
-        }
-    }
-
-    /// Also through others: an app may need a tool only because something it uses does.
-    func of(_ id: CatalogItem.ID) -> [CatalogItem] {
-        var found: Set<CatalogItem.ID> = [id]
-        var next = [id]
-        while let current = next.popLast() {
-            for dependent in direct[current] ?? [] where found.insert(dependent).inserted { next.append(dependent) }
-        }
-        found.remove(id)
-        guard !found.isEmpty else { return [] }
-        let items = found.compactMap(installed.item).sorted { CatalogItem.isBefore($0.item, $1.item) }
-        return (items.filter { !$0.isExtra } + items.filter(\.isExtra)).map(\.item)
     }
 }

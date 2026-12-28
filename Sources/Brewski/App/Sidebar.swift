@@ -33,8 +33,8 @@ struct Sidebar: View {
                 ForEach(AppSection.allCases) { section in
                     SidebarItem(
                         section: section,
-                        isSelected: section == navigation.section,
-                        hasFocus: hasFocus && showsFocus && section == navigation.section,
+                        isSelected: section == navigation.shownSection,
+                        hasFocus: hasFocus && showsFocus && section == navigation.shownSection,
                         choose: { navigation.show(section) }
                     ) { badge(for: section) }
                 }
@@ -59,7 +59,7 @@ struct Sidebar: View {
 
     private func move(_ direction: MoveCommandDirection) {
         let sections = AppSection.allCases
-        guard let place = sections.firstIndex(of: navigation.section) else { return }
+        guard let place = sections.firstIndex(of: navigation.shownSection) else { return }
         let next = switch direction {
         case .up: place - 1
         case .down: place + 1

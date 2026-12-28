@@ -1,22 +1,31 @@
 import BrewskiCore
 import SwiftUI
 
-/// What floats at the top of Browse: the way back, the switch between kinds, and the search box.
-struct BrowseBar: View {
+/// What floats at the top of the window: the way back, what a section adds, and the search box.
+struct TopBar: View {
     let navigation: Navigation
+    let changes: Changes
+    /// Whether the section itself is on screen, and not what is wrong with Homebrew.
+    let isUsable: Bool
+
+    @AppStorage("showsExtras") private var showsExtras = false
+    @AppStorage("healthArea") private var healthArea = HealthArea.security
 
     var body: some View {
         @Bindable var search = navigation.search
         GlassGroup {
             HStack(spacing: 10) {
                 if navigation.canGoBack { BackButton(goBack: navigation.goBack) }
-                Spacer(minLength: 0)
-                if isList {
-                    Segments(
-                        label: "Show", options: CatalogFilter.allCases, title: \.title, selection: $search.filter)
+                if navigation.section == .health, isUsable {
+                    Segments(label: "Show", options: HealthArea.allCases, title: \.title, selection: $healthArea)
                 }
-                SearchCapsule(
-                    text: $search.text, requests: navigation.searchRequests, goOn: { navigation.list.takeFocus?() })
+                Spacer(minLength: 0)
+                if navigation.section == .browse, isList {
+                    Segments(label: "Show", options: CatalogFilter.allCases, title: \.title, selection: $search.filter)
+                }
+                if navigation.section == .installed, isUsable { extrasSwitch }
+                // One and the same everywhere, so it keeps the keyboard while the section changes underneath.
+                SearchCapsule(text: searchText, requests: navigation.searchRequests, goOn: { navigation.list.takeFocus?() })
                     .frame(maxWidth: 252)
             }
         }
@@ -24,6 +33,37 @@ struct BrowseBar: View {
         .padding(.trailing, 16)
         .padding(.top, Look.Space.capsuleTop)
         .onChange(of: search.text) { navigation.browse.searchChanged() }
+    }
+
+    /// Searching is always for everything there is, so in another section it starts with the first letter
+    /// and leads to Browse.
+    private var searchText: Binding<String> {
+        let search = navigation.search
+        return Binding {
+            navigation.section == .browse ? search.text : ""
+        } set: { text in
+            if navigation.section != .browse {
+                guard !text.isEmpty else { return }
+                navigation.show(.browse)
+            }
+            search.text = text
+        }
+    }
+
+    @ViewBuilder private var extrasSwitch: some View {
+        if let count = changes.installed.contents?.extras.count, count > 0 {
+            Toggle(isOn: $showsExtras) {
+                Text("Show extras (\(count.formatted()))").font(.system(size: 13, weight: .semibold)).foregroundStyle(Look.text)
+            }
+            .toggleStyle(.look)
+            .fixedSize()
+            .padding(.leading, 15)
+            .padding(.trailing, 8)
+            .frame(height: Look.Space.capsule)
+            .glass(corner: Look.Space.capsule / 2)
+            .help("Things that came along because something you chose needs them")
+            .accessibilityHint("Things that came along because something you chose needs them")
+        }
     }
 
     private var isList: Bool {

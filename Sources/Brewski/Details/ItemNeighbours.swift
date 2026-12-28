@@ -15,6 +15,7 @@ struct ItemNeighbours: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             instead
+            neededBy
             sameName
             needs
             // Someone who came for something that is gone is helped with what replaces it.
@@ -34,6 +35,21 @@ struct ItemNeighbours: View {
             }
         } else if !newer.isEmpty {
             section("Newer versions") { ForEach(newer.prefix(4)) { tile($0) } }
+        }
+    }
+
+    /// For an extra this is why it is here.
+    @ViewBuilder private var neededBy: some View {
+        let others = installed?.isExtra == true ? changes.installed.contents?.dependents(of: item.id) ?? [] : []
+        if !others.isEmpty {
+            let shown = others.prefix(others.count > 6 ? 5 : 6)
+            section("Needed by", note: "\(others.count.formatted()) on this Mac") {
+                ForEach(shown) { tile(catalog.item($0.id) ?? $0) }
+            } remark: {
+                [shown.count < others.count ? "And also: " + others.dropFirst(shown.count).map(\.displayName).joined(separator: ", ") + "." : nil,
+                 "Once nothing needs an extra any more, Clean up in Health offers to remove it."]
+                    .compactMap(\.self).joined(separator: "\n")
+            }
         }
     }
 
@@ -62,7 +78,7 @@ struct ItemNeighbours: View {
             let known = ids.compactMap(catalog.item)
             let shown = known.prefix(known.count > 6 ? 5 : 6)
             let rest = ids.filter { id in !shown.contains { $0.id == id } }.map(\.token)
-            section("Also needs", note: installed == nil ? "extras that come along" : "extras that came along") {
+            section("Also needs", note: installed == nil ? "extras that come along" : installed?.isExtra == true ? "extras of its own" : "extras that came along") {
                 ForEach(shown) { tile($0) }
             } remark: {
                 rest.isEmpty ? nil : (shown.isEmpty ? "" : "And also: ") + rest.joined(separator: ", ")

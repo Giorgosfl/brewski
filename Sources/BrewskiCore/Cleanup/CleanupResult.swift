@@ -23,6 +23,8 @@ public struct CleanupResult: Sendable {
     public let report: JobReport
     /// Everything Homebrew said while it was at it.
     public internal(set) var words = BrewOutput()
+    /// About how much space came free. `nil` when nobody knows.
+    public internal(set) var freedBytes: Int64?
 
     /// `nil` if all of it went well, or someone stopped it.
     public var trouble: Trouble? {
@@ -93,7 +95,7 @@ extension CleanupResult {
         let bytes = output.bytes.map { $0 + unmentioned.compactMap(\.bytes).reduce(0, +) }
             ?? (isDone ? unmentioned.compactMap(\.bytes).reduce(0, +) : nil)
 
-        return CleanupResult(
+        var answer = CleanupResult(
             kind: .files,
             outcome: Outcome(result, removed: removed, left: left),
             removed: removed,
@@ -108,6 +110,8 @@ extension CleanupResult {
                 incomplete: isDone ? [] : left.filter { begun.contains($0.id) && Leftover.exists($0.id) }.map(\.title),
                 unexpected: output.begun.filter { !confirmed.contains($0) }
             ))
+        answer.freedBytes = bytes
+        return answer
     }
 
     /// For tools.
@@ -145,6 +149,7 @@ extension CleanupResult {
                     older.isEmpty ? nil : "An older version of \(older.asList) is still here.",
                 ] as [String?]).compactMap(\.self).joined(separator: " "),
                 advice: report.advice, remedy: report.remedy))
+        freedBytes = bytes > 0 ? bytes : nil
     }
 
     /// For when it was left alone at the last moment.

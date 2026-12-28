@@ -31,7 +31,7 @@ extension EnvironmentValues {
     }
 }
 
-/// A line under a list that may not be right because of a problem. What was known before stays above it.
+/// Above a list that may not be right because of a problem. What was known before stays below it.
 struct TroubleNote: View {
     /// What it means for the list, in a sentence.
     let consequence: String
@@ -42,49 +42,38 @@ struct TroubleNote: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Divider()
-            // The column with the list is too narrow for the buttons beside the text.
+        NoteBox(tone: .warning, symbol: "exclamationmark.triangle") {
             ViewThatFits(in: .horizontal) {
-                HStack {
-                    message.frame(idealWidth: 260, maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 16) {
+                    message.frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
+                    buttons.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    message
                     buttons
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    message
-                    ViewThatFits(in: .horizontal) {
-                        HStack { buttons }
-                        VStack(alignment: .trailing) { buttons }
-                    }
-                    .controlSize(.small)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                }
             }
-            .padding(10)
         }
-        .background(.bar)
     }
 
     private var message: some View {
-        HStack {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
-                .accessibilityHidden(true)
-            Text([consequence, trouble?.report.text].compactMap(\.self).joined(separator: " "))
-                .font(.callout)
-                .textSelection(.enabled)
-            // No `fixedSize`, for the same reason as in `ReportText`.
+        VStack(alignment: .leading, spacing: 2) {
+            Text(consequence).bold()
+            if let trouble { Text(trouble.report.text).look(.description).foregroundStyle(Look.secondText) }
         }
+        .lineLimit(4)
+        .textSelection(.enabled)
     }
 
-    @ViewBuilder private var buttons: some View {
-        if let trouble {
-            RemedyButton(remedy: trouble.report.remedy).fixedSize()
-            TroubleDetailsButton(title: title, trouble: trouble).fixedSize()
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            if let trouble {
+                RemedyButton(remedy: trouble.report.remedy)
+                TroubleDetailsButton(title: title, trouble: trouble)
+            }
+            Button("Try Again", systemImage: "arrow.clockwise", action: tryAgain).disabled(isBusy)
         }
-        Button("Try Again", action: tryAgain)
-            .disabled(isBusy)
-            .fixedSize()
+        .buttonStyle(.look())
     }
 }
 
@@ -100,23 +89,19 @@ struct TroubleView: View {
     let tryAgain: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label(title, systemImage: symbol)
-        } description: {
-            VStack(spacing: 8) {
-                if let report = trouble?.report { Text(report.text).foregroundStyle(.primary).textSelection(.enabled) }
-                if let consequence { Text(consequence) }
+        EmptyState(
+            symbol: symbol, title: title,
+            message: [trouble?.report.text, consequence].compactMap(\.self).joined(separator: "\n\n")
+        ) {
+            if let trouble {
+                RemedyButton(remedy: trouble.report.remedy)
+                TroubleDetailsButton(title: title, trouble: trouble)
             }
-            .frame(maxWidth: 520)
-        } actions: {
-            HStack {
-                Button("Try Again", action: tryAgain).disabled(isBusy)
-                if let trouble {
-                    RemedyButton(remedy: trouble.report.remedy)
-                    TroubleDetailsButton(title: title, trouble: trouble)
-                }
-            }
+            Button("Try Again", action: tryAgain).disabled(isBusy).buttonStyle(.look(.main, .sheet))
         }
+        .buttonStyle(.look(.quiet, .sheet))
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -126,12 +111,30 @@ struct TroubleDetailsButton: View {
     let title: String
     let trouble: Trouble
 
+    var body: some View { WordsButton("Show Details", title: title, report: trouble.report, words: trouble.words) }
+}
+
+/// Shows Homebrew's own words next to the button, with a way to copy them.
+struct WordsButton: View {
+    private let label: String
+    private let title: String
+    private let report: JobReport?
+    private let words: BrewOutput
+
     @ViewState private var isShown = false
 
+    /// - Parameter title: What was being done, for in what is copied.
+    init(_ label: String = "See What Homebrew Said", title: String, report: JobReport? = nil, words: BrewOutput) {
+        self.label = label
+        self.title = title
+        self.report = report
+        self.words = words
+    }
+
     var body: some View {
-        Button("Show Details") { isShown = true }
+        Button(label) { isShown = true }
             .popover(isPresented: $isShown) {
-                HomebrewWords(title: title, report: trouble.report, words: trouble.words)
+                HomebrewWords(title: title, report: report, words: words)
                     .frame(width: 460)
                     .padding(14)
             }

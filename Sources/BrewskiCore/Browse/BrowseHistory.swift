@@ -20,6 +20,7 @@ public final class BrowseHistory {
         case item(CatalogItem.ID, isFromElsewhere: Bool)
 
         var isItem: Bool { if case .item = self { true } else { false } }
+        var isFromElsewhere: Bool { if case .item(_, true) = self { true } else { false } }
     }
 
     private var steps: [Step] = []
@@ -54,6 +55,16 @@ public final class BrowseHistory {
         }
         if search.isShowingResults { search.text = "" } else { _ = steps.popLast() }
         return false
+    }
+
+    /// Whether the item that is open was opened from another section, or from an item that was.
+    public var isFromElsewhere: Bool {
+        steps.reversed().prefix(while: \.isItem).contains(where: \.isFromElsewhere)
+    }
+
+    /// Closes what was opened from another section, so Browse is as someone left it.
+    public func leaveElsewhere() {
+        while isFromElsewhere { steps.removeLast() }
     }
 
     public func goHome() {

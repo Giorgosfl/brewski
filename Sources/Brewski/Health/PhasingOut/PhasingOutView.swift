@@ -6,64 +6,45 @@ struct PhasingOutView: View {
     let changes: Changes
     let catalog: CatalogStore
     let homebrew: HomebrewModel
+    let list: SectionList
 
-    @ViewState private var selection: CatalogItem.ID?
+    @Environment(\.openPage) private var openPage
 
     private var installed: InstalledStore { changes.installed }
 
     var body: some View {
-        if case .missing = homebrew.status {
-            // The banner above says where to get it.
-            ContentUnavailableView(
-                "Nothing to look at without Homebrew",
-                systemImage: "mug",
-                description: Text("Once Homebrew is on this Mac, you can see here whether it is dropping something you installed.")
-            )
-        } else if let report = changes.phasingOut.report, let contents = installed.contents, !report.isEmpty {
-            VStack(spacing: 0) {
-                header(report)
-                Divider()
-                list(report, contents)
-                note(report)
+        if let report = changes.phasingOut.report, !report.isEmpty || isCurrent {
+            SectionPage(title: title(report), subtitle: subtitle(report)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    note(report).padding(.trailing, Look.Space.trailing).padding(.top, 14)
+                    if report.isEmpty {
+                        nothingFound(report).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        table(report)
+                    }
+                }
             }
-        } else if let report = changes.phasingOut.report, isCurrent {
-            nothingFound(report)
         } else {
-            InstalledUnknownView(
-                changes: changes, homebrew: homebrew,
-                consequence: "Without that, Brewski can't tell whether something is being phased out.")
+            SectionPage(title: "Phasing out", subtitle: "What Homebrew is going to stop offering") {
+                InstalledUnknownView(
+                    changes: changes, consequence: "Without that, Brewski can't tell whether something is being phased out.")
+            }
         }
     }
 
     /// Whether what is known is about now. Finding nothing in an old answer means nothing.
     private var isCurrent: Bool { installed.problem == nil && homebrew.runner != nil }
 
-    // MARK: Nothing found
+    private var isNothingInstalled: Bool { installed.contents?.isEmpty == true }
 
-    private func nothingFound(_ report: PhasingOutReport) -> some View {
-        VStack(spacing: 0) {
-            if installed.contents?.isEmpty == true {
-                ContentUnavailableView(
-                    "Nothing installed yet",
-                    systemImage: "shippingbox",
-                    description: Text("When Homebrew drops something you installed with it, you can see that here.")
-                )
-                .frame(maxHeight: .infinity)
-            } else {
-                ContentUnavailableView {
-                    Label(report.headline, systemImage: "hourglass")
-                } description: {
-                    VStack(spacing: 10) {
-                        Text("Now and then Homebrew drops something, for example because nobody looks after it any more. "
-                            + "If that happens to something you have installed, it appears here.")
-                        if let unclear = report.unclearText { Text(unclear).foregroundStyle(.primary) }
-                        Text(howRecent)
-                    }
-                    .frame(maxWidth: 520)
-                }
-                .frame(maxHeight: .infinity)
-            }
-            note(report)
+    private func title(_ report: PhasingOutReport) -> String { isNothingInstalled ? "Phasing out" : report.headline }
+
+    private func subtitle(_ report: PhasingOutReport) -> String {
+        guard !report.isEmpty else { return isNothingInstalled ? "What Homebrew is going to stop offering" : "Phasing out · \(howRecent)" }
+        return switch (report.unavailable.isEmpty, report.phasingOut.isEmpty) {
+        case (true, _): "Phasing out · Homebrew is going to stop offering this. It still works today."
+        case (_, true): "Phasing out · Homebrew has stopped offering this. What you have still works today."
+        default: "Phasing out · Homebrew is retiring these or has stopped offering them. They still work today."
         }
     }
 
@@ -73,71 +54,114 @@ struct PhasingOutView: View {
             ?? "Based on the last list Homebrew got. Checking for updates gets the newest one."
     }
 
-    // MARK: Above the list
+    // MARK: Nothing found
 
-    private func header(_ report: PhasingOutReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(report.headline).font(.headline).accessibilityAddTraits(.isHeader)
-            if !report.unavailable.isEmpty { explanation(of: .unavailable) }
-            if !report.phasingOut.isEmpty { explanation(of: .phasingOut) }
-            if let unclear = report.unclearText {
-                Text(unclear).font(.callout).foregroundStyle(.secondary)
-            }
+    @ViewBuilder private func nothingFound(_ report: PhasingOutReport) -> some View {
+        if isNothingInstalled {
+            EmptyState(
+                symbol: "shippingbox", title: "Nothing installed yet",
+                message: "When Homebrew drops something you installed with it, you can see that here.")
+        } else if let unclear = report.unclearText {
+            EmptyState(
+                symbol: "questionmark", title: "Not everything could be looked up",
+                message: "\(unclear) Homebrew isn't retiring anything else you have.")
+        } else {
+            let count = installed.contents?.items.count ?? 0
+            EmptyState(
+                symbol: "checkmark.circle",
+                title: count == 1 ? "It is still looked after" : "All \(count.formatted()) are still looked after",
+                message: "Homebrew isn't retiring anything you have, and still offers all of it. If that changes, it shows up "
+                    + "here and on the page of the item.")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-
-    private func explanation(of stage: PhasingOutStage) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: stage.symbol)
-                .foregroundStyle(stage.tint)
-                .frame(width: 18)
-                .accessibilityHidden(true)
-            Text("\(Text("\(stage.title):").fontWeight(.medium)) \(stage.explanation)")
-        }
-        .font(.callout)
-        .accessibilityElement(children: .combine)
     }
 
     // MARK: The list
 
-    private func sections(_ report: PhasingOutReport) -> [CatalogTable.Section] {
-        [(PhasingOutStage.unavailable, report.unavailable), (.phasingOut, report.phasingOut)].compactMap { stage, items in
-            items.isEmpty ? nil : .init(title: "\(stage.title) (\(items.count.formatted()))", items: items)
+    private func table(_ report: PhasingOutReport) -> some View {
+        let entries = (report.unavailable + report.phasingOut).compactMap { report.entry($0.id) }
+        return CatalogTable(
+            sections: [.init(blocks: entries.map(card) + [TableBlock("about") { about(report) }])],
+            purpose: .installed,
+            changes: changes,
+            selection: .constant(nil),
+            label: "Phasing out",
+            open: list.open
+        )
+        .listInPage()
+        .padding(.top, 14)
+    }
+
+    private func card(_ entry: PhasingOutReport.Entry) -> TableBlock {
+        let item = entry.installed.item
+        return TableBlock("\(item.kind) \(item.token)") {
+            let notice = NoticeWording(item, isGone: entry.isGone)
+            let replacement = openPage?.replacement(notice?.replacement, for: item.id, changes)
+            ItemCard(
+                item: item, line: [item.kind.title, item.summary].compactMap(\.self).joined(separator: " · "),
+                version: entry.installed.friendlyVersion, open: list.open
+            ) {
+                if let activity = changes.activity(of: item.id) {
+                    BusyMark(activity: activity).look(.status)
+                } else {
+                    HStack(spacing: 12) {
+                        if entry.installed.isHeld { StatusLabel.held }
+                        StatusLabel(entry.stage)
+                    }
+                }
+            } message: {
+                Text(notice?.dates.last ?? "\(notice?.title ?? entry.stage.title).").fontWeight(.semibold)
+                Text([
+                    notice?.reason, entry.explanation, replacement?.text ?? notice?.replacementText,
+                    entry.advice(hasReplacement: replacement?.isWorthTrying ?? false),
+                ].compactMap(\.self).joined(separator: " "))
+                    .foregroundStyle(Look.secondText)
+            } buttons: {
+                if entry.neededBy.isEmpty, changes.uninstaller.state(of: item.id) == .available {
+                    UninstallButton(item: item, uninstaller: changes.uninstaller, title: "Uninstall…")
+                }
+                if let replacement, case .listed = replacement.listing {
+                    Button("See \(replacement.name)") { list.open(replacement.id) }
+                        .buttonStyle(.look(.main, .sheet))
+                        .help("Open the page about \(replacement.name) in Browse")
+                }
+            }
+            .padding(.bottom, 12)
         }
     }
 
-    private func list(_ report: PhasingOutReport, _ contents: InstalledContents) -> some View {
-        let selected = selection.flatMap(report.entry)
-        let lookAlikes = catalog.lookAlikes.union(contents.lookAlikes)
-        return HSplitView {
-            CatalogTable(
-                sections: sections(report),
-                lookAlikes: lookAlikes,
-                installed: contents,
-                purpose: .phasingOut,
-                changes: changes,
-                place: .stays,
-                selection: $selection
-            )
-            .frame(minWidth: 280, idealWidth: 360, maxWidth: 480, maxHeight: .infinity)
-            PhasingOutDetailView(
-                entry: selected,
-                showsToken: selected.map { $0.id.token.contains("/") || lookAlikes.contains($0.id) } ?? false,
-                changes: changes
-            )
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-            .layoutPriority(1)
+    private func about(_ report: PhasingOutReport) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("What the two words mean")
+            Tiles(minWidth: 260) {
+                meaning(of: .phasingOut)
+                meaning(of: .unavailable)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                if let unclear = report.unclearText { Text(unclear) }
+                Text("\(howRecent) Nothing here is removed unless you uninstall it.")
+            }
+            .look(.description)
+            .foregroundStyle(Look.secondText)
+            .lineSpacing(2)
+            .textSelection(.enabled)
+            .padding(.top, 6)
         }
-        // The details belong to a row, so they close when it is gone.
-        .onChange(of: selected == nil) { _, isGone in
-            if isGone { selection = nil }
-        }
+        .padding(.top, 14)
+        .padding(.bottom, 24)
     }
 
-    // MARK: Below the list
+    private func meaning(of stage: PhasingOutStage) -> some View {
+        Tile {
+            Label(stage.title, systemImage: stage.symbol)
+                .labelStyle(CloseLabel(space: 7))
+                .look(.sectionTitle)
+                .foregroundStyle(stage == .phasingOut ? Look.warning : Look.secondText)
+            Text(stage.explanation).look(.description).foregroundStyle(Look.secondText).lineSpacing(2)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: When something is wrong
 
     @ViewBuilder private func note(_ report: PhasingOutReport) -> some View {
         if !isCurrent {
