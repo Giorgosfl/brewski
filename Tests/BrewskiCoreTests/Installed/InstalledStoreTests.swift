@@ -52,7 +52,7 @@ import Testing
         await store.refresh()
         #expect(store.contents == nil)
         #expect(store.state(of: node) == .unknown)
-        #expect(store.problem?.details == "Error: nothing to read")
+        #expect(store.problem?.report.message == "Homebrew says: “nothing to read”.")
 
         try homebrew.write(Self.onlyTool, to: "installed.json")
         await store.refresh()

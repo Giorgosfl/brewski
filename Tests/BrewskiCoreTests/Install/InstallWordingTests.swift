@@ -107,7 +107,7 @@ import Testing
         let words = output("==> Fetching", "Error: keg: it broke")
         #expect(report(.failed(exitCode: 1), words, isInstalled: false).message
             == "Homebrew says: “keg: it broke”. Keg was not installed.")
-        #expect(report(.failed(exitCode: 1), BrewOutput(), isInstalled: false).message.contains("nothing at all"))
+        #expect(report(.failed(exitCode: 1), BrewOutput(), isInstalled: false).message.hasPrefix("It didn't work, and Homebrew didn't say why."))
     }
 
     /// It can fail after the item itself was installed.

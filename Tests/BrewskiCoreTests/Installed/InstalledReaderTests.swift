@@ -137,13 +137,19 @@ import Testing
 
     @Test(arguments: ["", "[]", "{}", #"{"formulae": []}"#, #"{"formulae": [], "casks": []"#, "Error"])
     func anAnswerThatCannotBeReadIsAProblem(answer: String) async throws {
-        await #expect(throws: InstalledProblem(details: nil)) { try await read(["installed.json": answer]) }
+        let problem = await #expect(throws: Trouble.self) { try await read(["installed.json": answer]) }
+        #expect(problem?.report.message == "Homebrew's answer about what is installed makes no sense to Brewski.")
+        #expect(problem?.report.advice != nil)
+        #expect(problem?.words.commands == ["brew info --installed --json=v2"])
     }
 
     @Test func aFailedCommandIsAProblem() async throws {
-        await #expect(throws: InstalledProblem(details: "Error: nothing to read")) { try await read([:]) }
+        let problem = await #expect(throws: Trouble.self) { try await read([:]) }
+        #expect(problem?.report.message == "Homebrew says: “nothing to read”.")
+        #expect(problem?.words.lines == ["Error: nothing to read"])
         let missing = InstalledReader(runner: BrewRunner(executable: URL(filePath: "/nowhere/brew")))
-        await #expect(throws: InstalledProblem(details: "No such file or directory")) { try await missing.read() }
+        let other = await #expect(throws: Trouble.self) { try await missing.read() }
+        #expect(other?.report.message == "Homebrew couldn't be started: No such file or directory.")
     }
 }
 

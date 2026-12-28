@@ -76,7 +76,9 @@ import Testing
     @Test func whenHomebrewRefused() {
         let refused = report(
             .failed(exitCode: 1), ["Error: Refusing", "because it is required by a, which is currently installed."], left: ["2"])
-        #expect(refused == JobReport("It is still needed by a. Keka is still installed."))
+        #expect(refused == JobReport(
+            "It is still needed by a. Keka is still installed.", advice: "Uninstall a first if you don't use that any more.",
+            remedy: .uninstall("a", nil)))
     }
 
     @Test func whenItWentButNotWell() {

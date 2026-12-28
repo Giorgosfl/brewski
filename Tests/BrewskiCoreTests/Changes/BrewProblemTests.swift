@@ -4,8 +4,8 @@ import Testing
 
 @Suite struct BrewProblemTests {
     /// In the words of Homebrew, `sudo` and `curl`.
-    @Test(arguments: [
-        ("sudo: a terminal is required to read the password; either use ssh's -t option", BrewProblem.needsPassword),
+    static let lines: [(String, BrewProblem)] = [
+        ("sudo: a terminal is required to read the password; either use ssh's -t option", .needsPassword),
         ("sudo: a password is required", .needsPassword),
         ("Error: sample: The pkg artifact requires sudo, but sudo is unavailable or HOMEBREW_NO_SUDO is set.", .needsPassword),
         (
@@ -19,7 +19,7 @@ import Testing
         ("curl: (6) Could not resolve host: example.com", .noConnection),
         ("curl: (7) Failed to connect to example.com port 443", .noConnection),
         ("curl: (28) Operation timed out", .noConnection),
-        ("curl: (22) The requested URL returned error: 404", .downloadFailed),
+        ("curl: (22) The requested URL returned error: 404", .downloadGone),
         ("Error: Download failed for sample.", .downloadFailed),
         ("Warning: Cask 'x' is unavailable: No Cask with this name exists.", .notFound),
         ("because it is required by node, which is currently installed.", .neededBy(["node"])),
@@ -45,7 +45,9 @@ import Testing
         ("Error: Unable to remove some files. Please enable Full Disk Access for your terminal under x.", .needsDiskAccess),
         ("Error: Could not remove these old kegs. Make sure you can write to:", .notAllowed),
         ("Error: Permission denied @ apply2files - /opt/homebrew/Cellar/sample/1.0/file", .notAllowed),
-    ])
+    ]
+
+    @Test(arguments: lines)
     func knowsWhatItIs(line: String, problem: BrewProblem) {
         #expect(BrewProblem(in: output("==> Fetching", line, "Warning: something")) == problem)
     }
