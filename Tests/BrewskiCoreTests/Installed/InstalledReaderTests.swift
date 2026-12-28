@@ -68,6 +68,11 @@ import Testing
         #expect(contents.items.filter(\.isHeld).map(\.item.token) == ["sample-browser", "sample-node"])
     }
 
+    @Test func appsThatUpdateThemselves() async throws {
+        let contents = try await readEverything()
+        #expect(contents.items.filter(\.updatesItself).map(\.item.token) == ["sample-browser"])
+    }
+
     @Test func unofficialItemsKeepTheirSourceAndDetails() async throws {
         let contents = try await readEverything()
         let bun = try #require(contents.item(tool("someone/tools/sample-bun")))

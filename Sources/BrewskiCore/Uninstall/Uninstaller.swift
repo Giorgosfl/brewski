@@ -128,6 +128,7 @@ public final class Uninstaller {
     private func lookIntoIt() {
         guard let check else { return }
         asking = Task {
+            await queue.routineJobsDone()
             // A job that just ended may have changed what needs what.
             await installed.catchUp()
             guard !Task.isCancelled else { return }

@@ -1,4 +1,5 @@
 import BrewskiCore
+import Foundation
 
 /// What a view needs to change something on this Mac, and to show that something is changing.
 ///
@@ -9,9 +10,23 @@ struct Changes {
     let installed: InstalledStore
     let installer: Installer
     let uninstaller: Uninstaller
+    let updates: UpdateStore
+    let updater: Updater
 
     /// What is happening to an item right now, whatever kind of job it is.
     func activity(of id: CatalogItem.ID) -> ItemActivity? {
         ItemActivity(of: id, in: queue, installed)
+    }
+
+    /// Looks for updates if the last time is long enough ago. For moments at which Brewski may do
+    /// that by itself. Not while a question is open, because that would have to wait for it.
+    func checkForUpdatesIfDue() {
+        guard installer.check == nil, uninstaller.check == nil, updater.check == nil else { return }
+        #if DEBUG
+            // Checking changes Homebrew's own data. A copy for trying things out only does that by
+            // itself when it was told which Homebrew to use.
+            guard ProcessInfo.processInfo.environment["BREWSKI_BREW_PATHS"] != nil else { return }
+        #endif
+        updates.checkIfDue()
     }
 }

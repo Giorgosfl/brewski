@@ -5,13 +5,15 @@ import SwiftUI
 struct CatalogRow: View {
     static let height: CGFloat = 60
 
+    /// What the list is for. Decides which version a row shows, and which button.
+    enum Purpose { case browse, installed, updates }
+
     let item: CatalogItem
     /// Adds Homebrew's own name, for items that share theirs with another.
     let showsToken: Bool
     /// Set when it is on this Mac.
     var installed: InstalledItem?
-    /// For the list of what is installed: shows that version, and a button to uninstall it instead of one to install it.
-    var showsInstalledVersion = false
+    var purpose = Purpose.browse
     let changes: Changes
 
     var body: some View {
@@ -52,39 +54,71 @@ struct CatalogRow: View {
 
     /// Worked out from the item every time, so a reused row can't show what belongs to another.
     @ViewBuilder private var status: some View {
-        if showsInstalledVersion {
-            if let activity = changes.activity(of: item.id) {
-                BusyMark(activity: activity).font(.caption.weight(.medium))
-            } else if installed?.isHeld == true {
-                ItemMark.held
-            } else if installed?.isExtra == false, changes.uninstaller.state(of: item.id) == .available {
-                // Extras are almost always needed by something, so only their details offer it.
-                UninstallButton(item: item, uninstaller: changes.uninstaller, showsToken: showsToken)
-                    .controlSize(.small)
-            }
-        } else {
-            switch changes.installer.state(of: item) {
-            case .available:
-                InstallButton(item: item, installer: changes.installer, showsToken: showsToken)
-                    .controlSize(.small)
-            case .busy(let activity): BusyMark(activity: activity).font(.caption.weight(.medium))
-            case .installed: ItemMark.installed
-            case .discontinued: ItemMark.unavailable
-            // The banner above and the note below the list say it. Never look like "not installed".
-            case .noHomebrew, .unknown: EmptyView()
-            }
+        switch purpose {
+        case .browse: browseStatus
+        case .installed: installedStatus
+        case .updates: updateStatus
         }
     }
 
-    private var summary: String { item.summary ?? "No description" }
-
-    private var version: String? {
-        if showsInstalledVersion, let installed { installed.friendlyVersion } else { item.friendlyVersion }
+    @ViewBuilder private var installedStatus: some View {
+        if let activity = changes.activity(of: item.id) {
+            BusyMark(activity: activity).font(.caption.weight(.medium))
+        } else if installed?.isHeld == true {
+            ItemMark.held
+        } else if installed?.isExtra == false, changes.uninstaller.state(of: item.id) == .available {
+            // Extras are almost always needed by something, so only their details offer it.
+            UninstallButton(item: item, uninstaller: changes.uninstaller, showsToken: showsToken)
+                .controlSize(.small)
+        }
     }
 
-    /// The version comes last, so it is what gets cut off when there isn't enough room.
+    @ViewBuilder private var updateStatus: some View {
+        switch changes.updater.state(of: item.id) {
+        case .available:
+            UpdateButton(item: item, updater: changes.updater, showsToken: showsToken, isAgain: failure != nil)
+                .controlSize(.small)
+        case .busy(let activity): BusyMark(activity: activity).font(.caption.weight(.medium))
+        case .held: ItemMark.held
+        case .nothingNewer:
+            if changes.updater.result(of: item.id)?.isUpdated == true { ItemMark.updated }
+        // The banner above and the note below the list say it.
+        case .noHomebrew, .unknown: EmptyView()
+        }
+    }
+
+    @ViewBuilder private var browseStatus: some View {
+        switch changes.installer.state(of: item) {
+        case .available:
+            InstallButton(item: item, installer: changes.installer, showsToken: showsToken)
+                .controlSize(.small)
+        case .busy(let activity): BusyMark(activity: activity).font(.caption.weight(.medium))
+        case .installed: ItemMark.installed
+        case .discontinued: ItemMark.unavailable
+        // The banner above and the note below the list say it. Never look like "not installed".
+        case .noHomebrew, .unknown: EmptyView()
+        }
+    }
+
+    private var failure: UpdateResult? {
+        purpose == .updates ? changes.updater.failures.first { $0.id == item.id } : nil
+    }
+
+    private var summary: String { failure?.report.message ?? item.summary ?? "No description" }
+
+    private var version: String? {
+        switch purpose {
+        case .browse: item.friendlyVersion
+        case .installed: installed.map(\.friendlyVersion) ?? item.friendlyVersion
+        case .updates: changes.updates.item(item.id)?.versionText ?? changes.updater.result(of: item.id)?.versionText
+        }
+    }
+
+    /// The version comes last, so it is what gets cut off when there isn't enough room. Except where
+    /// it is about new versions: `26.15.1_2 → 26.15.1_3` has its only difference at the end.
     private var lastLine: String {
-        [item.kind.title, showsToken ? item.token : nil, version]
+        let name = showsToken ? item.token : nil
+        return (purpose == .updates ? [version, item.kind.title, name] : [item.kind.title, name, version])
             .compactMap(\.self)
             .joined(separator: " · ")
     }

@@ -85,6 +85,21 @@ import Testing
         #expect(add("Late", "succeed").outcome == .cancelled)
     }
 
+    /// Such as looking for updates.
+    @Test func routineJobsLeaveNoTrace() async throws {
+        let routine = queue.add("Look", BrewCommand(["slow", "600"]), using: FakeBrew.runner(), isRoutine: true)
+        #expect(queue.isBusy)
+        #expect(!queue.isBusyWithChanges)
+        let job = add("Job", "succeed")
+        #expect(queue.isBusyWithChanges)
+        #expect(job.state == .waiting)
+        queue.cancel(routine)
+        await queue.routineJobsDone()
+        #expect(routine.outcome == .cancelled)
+        #expect(await job.result().outcome == .succeeded)
+        #expect(queue.jobs.map(\.title) == ["Job"])
+    }
+
     @Test func forgetsEndedJobs() async {
         let jobs = (1...8).map { add("Job \($0)", "succeed") }
         _ = await jobs[7].result()

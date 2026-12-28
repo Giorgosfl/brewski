@@ -22,6 +22,14 @@ public enum BrewProblem: Hashable, Sendable {
     case neededBy([String])
     /// Held at its version, which Homebrew calls pinned. It then neither updates nor uninstalls it.
     case held
+    /// It needs a newer version of these, but they are held.
+    case needsHeld([String])
+    /// Its installer has to be opened by hand.
+    case manualInstaller
+    /// The app isn't where Homebrew put it.
+    case appMissing(path: String)
+    /// Another `brew` is at it, for example in a terminal.
+    case homebrewBusy
     case notInstalled
     /// macOS keeps other apps out of `/Applications`.
     case needsAppManagement
@@ -54,8 +62,8 @@ public enum BrewProblem: Hashable, Sendable {
         contains(["from untrusted tap", "This command requires the tap "], .unofficialSource),
         contains(["reports different checksum", "SHA-256 mismatch", "SHA256 mismatch"], .downloadChanged),
         { line in
-            // Name not found, no connection, timed out.
-            line.contains(/curl: \((6|7|28)\)/) ? .noConnection : nil
+            // Name not found, no connection, timed out. The second is what `git` says.
+            line.contains(/curl: \((6|7|28)\)|unable to access '.+': (Could not resolve|Failed to connect)/) ? .noConnection : nil
         },
         contains(
             ["Download failed", "Failed to download resource", "curl: ("],
@@ -66,7 +74,16 @@ public enum BrewProblem: Hashable, Sendable {
             line.firstMatch(of: /because (?:it is|they are) required (?:by|to build) (.+), which (?:is|are) currently installed/)
                 .map { .neededBy(names(in: $0.1)) }
         },
-        contains(["is pinned. You must unpin it"], .held),
+        { line in
+            line.firstMatch(of: /You must `brew unpin (.+)` as installing .+ requires the latest version of pinned/)
+                .map { .needsHeld($0.1.split(separator: " ").map(String.init)) }
+        },
+        { line in line.contains(/is pinned\. You must unpin it|Not upgrading \d+ pinned package/) ? .held : nil },
+        contains(["because they require manual installation"], .manualInstaller),
+        { line in
+            line.firstMatch(of: /It seems the .+ source '(.+)' is not there/).map { .appMissing(path: String($0.1)) }
+        },
+        { line in line.contains(/process has already locked |Another `brew .+` process is already running/) ? .homebrewBusy : nil },
         { line in line.contains(/No such keg: |Cask '.+' is not installed/) ? .notInstalled : nil },
         contains(["does not have App Management permissions"], .needsAppManagement),
         contains(["Please enable Full Disk Access"], .needsDiskAccess),
@@ -102,10 +119,18 @@ public enum BrewProblem: Hashable, Sendable {
             "It is still needed by \(names.asList)."
         case .held:
             "It is held at its current version, and Homebrew leaves held items alone."
+        case .needsHeld(let names):
+            "It needs a newer version of \(names.asList), but \(names.count == 1 ? "that is" : "those are") held."
+        case .manualInstaller:
+            "It has an installer that has to be opened by hand, so Homebrew can't do this."
+        case .appMissing(let path):
+            "Homebrew expected something at \(path), but it isn't there."
+        case .homebrewBusy:
+            "Another Homebrew command is running on this Mac, for example in Terminal."
         case .notInstalled:
             "Homebrew says it isn't installed."
         case .needsAppManagement:
-            "macOS doesn't let Brewski remove apps yet."
+            "macOS doesn't let Brewski change or remove apps yet."
         case .needsDiskAccess:
             "macOS doesn't let Brewski remove some of the files."
         }
@@ -116,12 +141,16 @@ public enum BrewProblem: Hashable, Sendable {
         switch self {
         case .noConnection: "Check your internet connection, then try again."
         case .downloadChanged, .downloadFailed: "Try again later. If it keeps happening, the problem is with the download itself."
-        case .held: "Release the hold first. Brewski can't do that yet."
+        case .held: "Stop holding it first. The button for that is on its details page."
+        case .needsHeld(let names):
+            "Stop holding \(names.asList) first. The button for that is on the details page."
+        case .appMissing: "If it was moved, put it back. If it was deleted, uninstall it here and install it again."
+        case .homebrewBusy: "Wait until that is done, then try again."
         case .needsAppManagement:
             "Allow Brewski in System Settings, under Privacy & Security, App Management. Then try again."
         case .needsDiskAccess:
             "Allow Brewski in System Settings, under Privacy & Security, Full Disk Access. Then try again."
-        case .needsPassword, .alreadyThere, .unofficialSource, .notFound, .neededBy, .notInstalled: nil
+        case .needsPassword, .alreadyThere, .unofficialSource, .notFound, .neededBy, .notInstalled, .manualInstaller: nil
         }
     }
 }

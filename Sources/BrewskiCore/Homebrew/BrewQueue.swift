@@ -31,6 +31,9 @@ public final class BrewQueue {
     public var waiting: [BrewJob] { jobs.filter { $0.state == .waiting } }
     public var ended: [BrewJob] { jobs.filter { $0.outcome != nil } }
     public var isBusy: Bool { jobs.contains { $0.outcome == nil } }
+    /// Whether anything runs or waits that someone asked for. Not so for looking for updates, which
+    /// can be stopped without asking.
+    public var isBusyWithChanges: Bool { jobs.contains { $0.outcome == nil && !$0.isRoutine } }
 
     /// The job for this item that is running or waiting, if there is one.
     public func job(for item: CatalogItem.ID) -> BrewJob? {
@@ -49,15 +52,19 @@ public final class BrewQueue {
     ///   - item: What it is about, so other parts of the app can find it with `job(for:)`.
     ///   - report: Puts into words what became of it, once it has ended. It can take its time, for
     ///     example to wait for `InstalledStore.catchUp()`. Not used while quitting.
+    ///   - isRoutine: It installs, updates and removes nothing, and may start by itself. It is
+    ///     forgotten once it has ended, so whoever adds it has to say so if it didn't work.
     @discardableResult
     public func add(
         _ title: String,
         _ command: BrewCommand,
         for item: CatalogItem.ID? = nil,
         using runner: BrewRunner,
+        isRoutine: Bool = false,
         report: (@MainActor (BrewResult) async -> JobReport)? = nil
     ) -> BrewJob {
-        let job = BrewJob(title: title, command: command, item: item, runner: runner, makeReport: report)
+        let job = BrewJob(
+            title: title, command: command, item: item, isRoutine: isRoutine, runner: runner, makeReport: report)
         jobs.append(job)
         if isClosed {
             job.end(BrewResult(outcome: .cancelled, output: BrewOutput()))
@@ -65,6 +72,7 @@ public final class BrewQueue {
             job.whenEnded = { [weak self] job in
                 guard let self, !isClosed else { return }
                 endHandlers.forEach { $0(job) }
+                if job.isRoutine { jobs.removeAll { $0 === job } }
                 job.startReport()
             }
             startNext()
@@ -75,6 +83,12 @@ public final class BrewQueue {
     /// Stops the job if it is running, or takes its turn away if it is waiting.
     public func cancel(_ job: BrewJob) {
         job.cancel()
+    }
+
+    /// Waits while a routine job is unfinished. It can change what Homebrew knows, and so what would
+    /// happen: ask Homebrew about that only afterwards.
+    func routineJobsDone() async {
+        while let job = jobs.first(where: { $0.isRoutine && $0.outcome == nil }) { _ = await job.result() }
     }
 
     /// For quitting: stops everything, starts nothing new and returns when nothing runs any more.
@@ -123,6 +137,8 @@ public final class BrewJob: Identifiable {
     public let title: String
     public let command: BrewCommand
     public let item: CatalogItem.ID?
+    /// See `BrewQueue.add`.
+    public let isRoutine: Bool
 
     public private(set) var state = State.waiting
     /// What it has printed. Updated a few times a second while it runs, and complete once it has ended.
@@ -147,12 +163,14 @@ public final class BrewJob: Identifiable {
         title: String,
         command: BrewCommand,
         item: CatalogItem.ID?,
+        isRoutine: Bool,
         runner: BrewRunner,
         makeReport: (@MainActor (BrewResult) async -> JobReport)?
     ) {
         self.title = title
         self.command = command
         self.item = item
+        self.isRoutine = isRoutine
         self.runner = runner
         self.makeReport = makeReport
     }

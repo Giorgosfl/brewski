@@ -1,0 +1,178 @@
+import Foundation
+import Observation
+
+/// For which installed things there is a newer version. The app has one, made in `AppDelegate`.
+///
+/// There are two steps. `check()` has Homebrew get its newest list, which needs the internet. What is
+/// outdated according to that list is read along with every read of `InstalledStore`.
+@MainActor
+@Observable
+public final class UpdateStore {
+    /// Also apps that Homebrew leaves alone because they update themselves and it can't tell whether
+    /// they did. Remembered.
+    public var includesSelfUpdating: Bool {
+        didSet {
+            guard includesSelfUpdating != oldValue else { return }
+            defaults.set(includesSelfUpdating, forKey: Self.optionKey)
+            Task { await read() }
+        }
+    }
+
+    /// When Homebrew last got the newest list for Brewski. Remembered.
+    public private(set) var lastChecked: Date?
+    public private(set) var isChecking = false
+    /// Set while the last check failed, so the list is older than it should be.
+    public private(set) var checkProblem: UpdatesProblem?
+    /// Set while the last read failed. The last good answer is still in `items`.
+    public private(set) var readProblem: UpdatesProblem?
+
+    /// `nil` until it has been read once.
+    private var entries: [CatalogItem.ID: OutdatedEntry]?
+    /// In Homebrew's order.
+    private var order: [CatalogItem.ID] = []
+    /// What `includesSelfUpdating` was for `entries`.
+    private var entriesIncludeSelfUpdating = false
+    private var isReading = false
+
+    @ObservationIgnored private let queue: BrewQueue
+    @ObservationIgnored private let installed: InstalledStore
+    @ObservationIgnored private let runner: @MainActor () -> BrewRunner?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private var lastAttempt: Date?
+    @ObservationIgnored private var readCount = 0
+
+    private static let optionKey = "includesSelfUpdatingApps"
+    private static let lastCheckedKey = "lastUpdateCheck"
+    /// How old the list may get before Brewski looks by itself.
+    static let checkInterval: TimeInterval = 6 * 60 * 60
+    /// How soon it tries again by itself after a check that failed.
+    static let retryInterval: TimeInterval = 30 * 60
+
+    /// - Parameter runner: The Homebrew to ask, or `nil` while there is none.
+    public convenience init(queue: BrewQueue, installed: InstalledStore, runner: @escaping @MainActor () -> BrewRunner?) {
+        self.init(queue: queue, installed: installed, defaults: .standard, now: { Date() }, runner: runner)
+    }
+
+    init(
+        queue: BrewQueue,
+        installed: InstalledStore,
+        defaults: UserDefaults,
+        now: @escaping () -> Date,
+        runner: @escaping @MainActor () -> BrewRunner?
+    ) {
+        self.queue = queue
+        self.installed = installed
+        self.defaults = defaults
+        self.now = now
+        self.runner = runner
+        includesSelfUpdating = defaults.bool(forKey: Self.optionKey)
+        lastChecked = defaults.object(forKey: Self.lastCheckedKey) as? Date
+        installed.alongEveryRead { [weak self] in await self?.read() }
+    }
+
+    // MARK: What is outdated
+
+    /// Everything Homebrew calls outdated, by name. Held items too. `nil` until that is known.
+    public var items: [OutdatedItem]? {
+        guard let entries else { return nil }
+        return order.compactMap { entries[$0] }.map(item).sorted { CatalogItem.isBefore($0.item, $1.item) }
+    }
+
+    /// How many there are to update, so without what is held.
+    public var count: Int { entries?.values.count { !$0.isHeld } ?? 0 }
+
+    /// `nil` when there is no newer version, but also when that isn't known.
+    public func item(_ id: CatalogItem.ID) -> OutdatedItem? { entries?[Self.key(id)].map(item) }
+
+    /// Whether `items` is an answer to another question than the one `includesSelfUpdating` asks now.
+    public var isCatchingUp: Bool { entries != nil && entriesIncludeSelfUpdating != includesSelfUpdating && isReading }
+
+    /// Whether `items` can be gone by to update all of them.
+    var isSettled: Bool { entries != nil && entriesIncludeSelfUpdating == includesSelfUpdating && !isChecking }
+
+    private func item(_ entry: OutdatedEntry) -> OutdatedItem {
+        let known = installed.contents?.item(named: entry.name, kind: entry.kind)
+        return OutdatedItem(
+            item: known?.item ?? CatalogItem(kind: entry.kind, token: entry.name, displayName: entry.name),
+            // With several, the one in use is what someone has.
+            oldVersion: known?.version ?? entry.installedVersions.last,
+            newVersion: entry.newVersion,
+            isHeld: entry.isHeld,
+            updatesItself: known?.updatesItself ?? false
+        )
+    }
+
+    /// Homebrew leaves the source of an app out of its answer.
+    private static func key(_ id: CatalogItem.ID) -> CatalogItem.ID {
+        guard id.kind == .app, let name = id.token.split(separator: "/").last else { return id }
+        return CatalogItem.ID(kind: .app, token: String(name))
+    }
+
+    private func read() async {
+        guard let runner = runner() else { return }
+        readCount += 1
+        let number = readCount
+        isReading = true
+        let option = includesSelfUpdating
+        let answer: Result<[OutdatedEntry], UpdatesProblem>
+        do {
+            answer = .success(try await OutdatedReader(runner: runner).read(includingSelfUpdating: option))
+        } catch {
+            answer = .failure(error)
+        }
+        // A newer read has started since, perhaps with the option changed. That one counts.
+        guard number == readCount else { return }
+        isReading = false
+        switch answer {
+        case .success(let latest):
+            let keys = latest.map { Self.key(CatalogItem.ID(kind: $0.kind, token: $0.name)) }
+            let found = Dictionary(zip(keys, latest), uniquingKeysWith: { first, _ in first })
+            // Most reads find nothing new. Then nothing on screen has to be drawn again.
+            if found != entries { (entries, order) = (found, keys) }
+            entriesIncludeSelfUpdating = option
+            readProblem = nil
+        case .failure(let problem):
+            readProblem = problem
+        }
+    }
+
+    // MARK: Checking
+
+    /// Not while something else runs: what was confirmed must not change before it is done.
+    public var canCheck: Bool { !isChecking && !queue.isBusy && runner() != nil }
+
+    /// Has Homebrew get its newest list, and reads what is outdated then.
+    public func check() {
+        guard canCheck, let runner = runner() else { return }
+        isChecking = true
+        lastAttempt = now()
+        let job = queue.add("Check for updates", .checkForUpdates, using: runner, isRoutine: true)
+        Task {
+            let result = await job.result()
+            // It has started a read already. Also after a failure, because part of it may have worked.
+            await installed.catchUp()
+            switch result.outcome {
+            case .succeeded:
+                checkProblem = nil
+                lastChecked = now()
+                defaults.set(lastChecked, forKey: Self.lastCheckedKey)
+            case .cancelled:
+                break
+            case .failed, .couldNotStart:
+                checkProblem = UpdatesProblem(result.outcome, result.output)
+            }
+            isChecking = false
+        }
+    }
+
+    /// For moments at which Brewski may look by itself: checks if the last time is long enough ago.
+    public func checkIfDue() {
+        func isRecent(_ date: Date?, _ interval: TimeInterval) -> Bool {
+            // Not when it is in the future, because the clock was wrong then.
+            date.map { (0..<interval).contains(now().timeIntervalSince($0)) } ?? false
+        }
+        guard !isRecent(lastChecked, Self.checkInterval), !isRecent(lastAttempt, Self.retryInterval) else { return }
+        check()
+    }
+}

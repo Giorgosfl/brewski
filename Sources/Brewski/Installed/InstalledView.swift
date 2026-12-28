@@ -89,7 +89,7 @@ struct InstalledView: View {
                         sections: sections(of: contents),
                         lookAlikes: catalog.lookAlikes.union(contents.lookAlikes),
                         installed: contents,
-                        showsInstalledVersion: true,
+                        purpose: .installed,
                         changes: changes,
                         place: .stays,
                         selection: $selection

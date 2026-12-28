@@ -42,6 +42,7 @@ private struct ItemDetails: View {
         VStack(alignment: .leading, spacing: 20) {
             header
             InstallArea(item: item, changes: changes)
+            if installed != nil { UpdateArea(item: item, showsToken: showsToken, changes: changes) }
             if installed != nil { UninstallArea(item: item, showsToken: showsToken, changes: changes) }
             if let notice {
                 NoticeBanner(notice: notice)
@@ -53,7 +54,7 @@ private struct ItemDetails: View {
             }
             if let installed {
                 DetailSection("Installed version") {
-                    InstalledVersion(installed: installed)
+                    InstalledVersion(installed: installed, updater: changes.updater)
                 }
             }
             if let version {
@@ -151,6 +152,7 @@ private struct ItemDetails: View {
 /// The version on this Mac exactly as Homebrew writes it, and anything special about it.
 private struct InstalledVersion: View {
     let installed: InstalledItem
+    let updater: Updater
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -160,9 +162,15 @@ private struct InstalledVersion: View {
             }
             if installed.isHeld {
                 Text("Held at this version, so updates leave it alone.")
+                if installed.updatesItself {
+                    Text("It updates itself, so it may still update on its own.")
+                }
             }
             if installed.isExtra {
                 Text("Came along because something else needs it.")
+            }
+            if installed.version != nil {
+                HoldButton(installed: installed, updater: updater).padding(.top, 4)
             }
         }
     }

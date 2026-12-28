@@ -46,7 +46,7 @@ struct PartList: View {
     private var height: CGFloat {
         let rows = sections.reduce(0) { $0 + $1.rows.count }
         let headers = sections.count > 1 ? sections.count : 0
-        return min(220, CGFloat(rows) * 38 + CGFloat(headers) * 30 + 12)
+        return min(220, CGFloat(rows) * 38 + CGFloat(headers) * 38 + 12)
     }
 }
 
@@ -58,12 +58,11 @@ extension PartList.Section {
 
 extension PartList.Row {
     init(_ part: ChangePart) {
-        let version = part.version.map { version in part.oldVersion.map { "\($0) → \(version)" } ?? version }
         self.init(
             symbol: part.kind?.symbol ?? "shippingbox",
             title: part.displayName,
             detail: part.item?.summary ?? part.kind?.title,
-            note: version ?? part.item?.friendlyVersion
+            note: part.versionText ?? part.item?.friendlyVersion
         )
     }
 }

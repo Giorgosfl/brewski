@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let queue = BrewQueue()
     /// Made here and not in the window, because jobs go on when the window is closed.
     private(set) lazy var installed = InstalledStore(queue: queue) { [homebrew] in homebrew.runner }
+    private(set) lazy var updates = UpdateStore(queue: queue, installed: installed) { [homebrew] in homebrew.runner }
     private(set) lazy var changes = Changes(
         queue: queue,
         installed: installed,
@@ -17,7 +18,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             runner: { [homebrew] in homebrew.runner },
             lookUp: { [catalog] in catalog.item($0) }
         ),
-        uninstaller: Uninstaller(queue: queue, installed: installed) { [homebrew] in homebrew.runner }
+        uninstaller: Uninstaller(queue: queue, installed: installed) { [homebrew] in homebrew.runner },
+        updates: updates,
+        updater: Updater(
+            queue: queue,
+            installed: installed,
+            updates: updates,
+            runner: { [homebrew] in homebrew.runner },
+            lookUp: { [catalog] in catalog.item($0) }
+        )
     )
 
     private var isClosing = false
@@ -39,17 +48,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// about half a second, in the background, and only changes the window if something did.
     func applicationDidBecomeActive(_ notification: Notification) {
         installed.startRefresh()
+        changes.checkForUpdatesIfDue()
     }
 
     /// Closing the window normally quits. Not while something runs: it goes on, and clicking
     /// Brewski in the Dock brings the window back.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        !queue.isBusy
+        !queue.isBusyWithChanges
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard queue.isBusy else { return .terminateNow }
-        guard isClosing || confirmStopping() else { return .terminateCancel }
+        // Looking for updates can be stopped without asking.
+        guard isClosing || !queue.isBusyWithChanges || confirmStopping() else { return .terminateCancel }
         // It may have finished while the question was open.
         guard queue.isBusy else { return .terminateNow }
         Task {

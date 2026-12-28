@@ -51,7 +51,8 @@ struct NoteBar: View {
                     .accessibilityHidden(true)
                 Text(message)
                     .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
+                    // No `fixedSize`, for the same reason as in `ReportText`: a longer text would
+                    // push everything else out of the window.
                 Spacer()
                 Button("Try Again", action: tryAgain)
                     .disabled(isBusy)
