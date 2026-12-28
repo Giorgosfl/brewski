@@ -63,6 +63,18 @@ import Testing
         #expect(apps[0].deprecation == nil)
     }
 
+    @Test func readsWhetherAnAppUpdatesItself() throws {
+        let entries = """
+            [{"token": "a", "auto_updates": true}, {"token": "b", "auto_updates": null}, {"token": "c", "auto_updates": "yes"}, {"token": "d"}]
+            """
+        let items = try CatalogDecoding.items(of: .app, from: Data(entries.utf8))
+        #expect(items.map(\.updatesItself) == [true, false, false, false])
+        // Kept when something else about it is changed.
+        let noted = CatalogItem(kind: .app, token: "a", displayName: "A", caveats: "$HOMEBREW_PREFIX", updatesItself: true)
+        #expect(noted.fillingIn(homebrewFolder: "/x").updatesItself)
+        #expect(noted.renamed("b").updatesItself)
+    }
+
     @Test func emptyFieldsAreLeftOut() {
         #expect(apps[2] == CatalogItem(kind: .app, token: "bare", displayName: "bare"))
     }

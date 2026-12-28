@@ -112,7 +112,8 @@ extension CatalogItem {
             dependencies: dependencies,
             caveats: caveats,
             deprecation: deprecation,
-            disabling: disabling
+            disabling: disabling,
+            updatesItself: updatesItself
         )
     }
 }

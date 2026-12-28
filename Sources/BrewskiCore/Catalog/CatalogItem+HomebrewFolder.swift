@@ -17,7 +17,8 @@ extension CatalogItem {
                 .replacingOccurrences(of: "$HOMEBREW_PREFIX", with: homebrewFolder)
                 .replacingOccurrences(of: "$HOMEBREW_CELLAR", with: homebrewFolder + "/Cellar"),
             deprecation: deprecation,
-            disabling: disabling
+            disabling: disabling,
+            updatesItself: updatesItself
         )
     }
 }

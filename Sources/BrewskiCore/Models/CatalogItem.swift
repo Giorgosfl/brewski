@@ -64,6 +64,8 @@ public struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
     public let deprecation: Notice?
     /// Set only when `disabled` is true.
     public let disabling: Notice?
+    /// Cask: `auto_updates`. An app that gets new versions on its own, outside Homebrew.
+    public let updatesItself: Bool
 
     public var kind: Kind { id.kind }
     /// The name Homebrew uses in commands. Cask: `token`. Formula: `name`.
@@ -81,7 +83,8 @@ public struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
         dependencies: [ID] = [],
         caveats: String? = nil,
         deprecation: Notice? = nil,
-        disabling: Notice? = nil
+        disabling: Notice? = nil,
+        updatesItself: Bool = false
     ) {
         self.id = ID(kind: kind, token: token)
         self.displayName = displayName
@@ -92,5 +95,6 @@ public struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
         self.caveats = caveats
         self.deprecation = deprecation
         self.disabling = disabling
+        self.updatesItself = updatesItself
     }
 }
