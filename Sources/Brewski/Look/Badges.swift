@@ -49,8 +49,9 @@ struct HeaderChip<Content: View>: View {
         .lineLimit(1)
         .padding(.horizontal, 10)
         .frame(height: 26)
-        .background(.white.opacity(0.2), in: .capsule)
-        .overlay { Capsule().strokeBorder(.white.opacity(0.28)) }
+        // Any lighter, and white doesn't read on it any more in light mode.
+        .background(.white.opacity(0.11), in: .capsule)
+        .overlay { Capsule().strokeBorder(.white.opacity(0.36)) }
         .accessibilityElement(children: .combine)
     }
 }

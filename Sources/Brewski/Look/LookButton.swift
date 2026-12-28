@@ -78,7 +78,7 @@ struct LookButton: ButtonStyle {
             case .quiet: Look.strongFill
             case .destructive: Look.badFill
             case .onHeader: .white
-            case .ghost: .white.opacity(0.2)
+            case .ghost: .white.opacity(0.12)
             }
         }
 
@@ -94,7 +94,7 @@ struct LookButton: ButtonStyle {
         private var rim: Color {
             switch role {
             case .quiet: Look.outline
-            case .ghost: .white.opacity(0.35)
+            case .ghost: .white.opacity(0.4)
             case .main, .destructive, .onHeader: .clear
             }
         }

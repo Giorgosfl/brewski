@@ -21,7 +21,7 @@ struct SearchField: NSViewRepresentable {
         field.textColor = Look.nsColor(\.text)
         field.placeholderAttributedString = NSAttributedString(
             string: "Name or what it does",
-            attributes: [.foregroundColor: Look.nsColor(\.secondText), .font: NSFont.systemFont(ofSize: 13.5)])
+            attributes: [.foregroundColor: Look.nsColor(\.hint), .font: NSFont.systemFont(ofSize: 13.5)])
         field.setAccessibilityLabel("Search")
         field.cell?.setAccessibilityLabel("Search")
         field.delegate = context.coordinator

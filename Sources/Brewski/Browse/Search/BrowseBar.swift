@@ -81,7 +81,7 @@ struct SearchCapsule: View {
         HStack(spacing: 5) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(Look.secondText)
+                .foregroundStyle(Look.hint)
                 .accessibilityHidden(true)
             SearchField(text: $text, isActive: $isActive, requests: requests, goOn: goOn)
         }

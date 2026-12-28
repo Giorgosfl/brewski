@@ -4,6 +4,8 @@ public struct Palette: Hashable, Sendable {
     public let background, raised: Shade
     /// Text, from the most to the least important. All of them are for reading.
     public let text, secondText, thirdText: Shade
+    /// What an empty text box is for. On glass, which can have any colour.
+    public let hint: Shade
     /// The filled main button, and what is on it.
     public let ink, onInk: Shade
     /// Signs and words for something wrong, something to look out for, and something that is fine.
@@ -38,7 +40,7 @@ public struct Palette: Hashable, Sendable {
 
     public static let light = Palette(
         background: Shade(0xFFFFFF), raised: Shade(0xF4F4F7),
-        text: Shade(0x0E0E12), secondText: Shade(0x4A4A53), thirdText: Shade(0x65656F),
+        text: Shade(0x0E0E12), secondText: Shade(0x4A4A53), thirdText: Shade(0x65656F), hint: Shade(0x0E0E12, opacity: 0.8),
         ink: Shade(0x0E0E12), onInk: Shade(0xFFFFFF),
         bad: Shade(0xC01A28), warning: Shade(0x8A4B00), good: Shade(0x16733A), badFill: Shade(0xC01A28),
         amber: Shade(0xF2A900), amberEdge: Shade(0xA86A00), onAmber: Shade(0x231600),
@@ -53,7 +55,7 @@ public struct Palette: Hashable, Sendable {
 
     public static let dark = Palette(
         background: Shade(0x131316), raised: Shade(0x1C1C21),
-        text: Shade(0xF4F4F7), secondText: Shade(0xBDBDC7), thirdText: Shade(0x9C9CA8),
+        text: Shade(0xF4F4F7), secondText: Shade(0xBDBDC7), thirdText: Shade(0x9C9CA8), hint: Shade(0xFFFFFF),
         ink: Shade(0xF4F4F7), onInk: Shade(0x101014),
         bad: Shade(0xFF8D85), warning: Shade(0xFFC266), good: Shade(0x6FDC8C), badFill: Shade(0xC01A28),
         amber: Shade(0xFFB81F), amberEdge: Shade(0xFFB81F, opacity: 0), onAmber: Shade(0x231600),
@@ -68,7 +70,7 @@ public struct Palette: Hashable, Sendable {
 
     public static let lightWithMoreContrast = Palette(
         background: Shade(0xFFFFFF), raised: Shade(0xF4F4F7),
-        text: Shade(0x000000), secondText: Shade(0x2B2B32), thirdText: Shade(0x3D3D45),
+        text: Shade(0x000000), secondText: Shade(0x2B2B32), thirdText: Shade(0x3D3D45), hint: Shade(0x000000),
         ink: Shade(0x000000), onInk: Shade(0xFFFFFF),
         bad: Shade(0x98000F), warning: Shade(0x643400), good: Shade(0x0A5427), badFill: Shade(0x98000F),
         amber: Shade(0xF2A900), amberEdge: Shade(0x6E4400), onAmber: Shade(0x000000),
@@ -83,7 +85,7 @@ public struct Palette: Hashable, Sendable {
 
     public static let darkWithMoreContrast = Palette(
         background: Shade(0x000000), raised: Shade(0x16161A),
-        text: Shade(0xFFFFFF), secondText: Shade(0xE2E2EA), thirdText: Shade(0xCFCFD8),
+        text: Shade(0xFFFFFF), secondText: Shade(0xE2E2EA), thirdText: Shade(0xCFCFD8), hint: Shade(0xFFFFFF),
         ink: Shade(0xFFFFFF), onInk: Shade(0x000000),
         bad: Shade(0xFFB4AE), warning: Shade(0xFFD591), good: Shade(0x96F0AD), badFill: Shade(0xA30E1C),
         amber: Shade(0xFFC23D), amberEdge: Shade(0xFFC23D, opacity: 0), onAmber: Shade(0x000000),

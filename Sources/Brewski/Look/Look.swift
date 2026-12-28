@@ -12,6 +12,7 @@ enum Look {
     static let text = color(\.text)
     static let secondText = color(\.secondText)
     static let thirdText = color(\.thirdText)
+    static let hint = color(\.hint)
     static let ink = color(\.ink)
     static let onInk = color(\.onInk)
     static let bad = color(\.bad)
