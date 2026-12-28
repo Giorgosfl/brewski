@@ -121,6 +121,7 @@ import Testing
         (URLError(.serverCertificateUntrusted), BrewProblem.connectionNotTrusted.explanation),
         (HomebrewCatalog.Failure.unexpectedStatus(503), "Homebrew's website has a problem of its own right now."),
         (HomebrewCatalog.Failure.unexpectedStatus(404), "Something else came back than Homebrew's list."),
+        (HomebrewCatalog.Failure.unreadable, "Something else came back than Homebrew's list."),
         (HomebrewCatalog.Failure.unexpectedStatus(429), "Homebrew's website has had too many requests from this network, and wants a break."),
         (HomebrewCatalog.Failure.unexpectedStatus(407), BrewProblem.proxy.explanation),
         (CocoaError(.fileNoSuchFile), "Homebrew's list couldn't be loaded."),
