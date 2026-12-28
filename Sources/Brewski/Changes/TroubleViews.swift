@@ -44,25 +44,47 @@ struct TroubleNote: View {
     var body: some View {
         VStack(spacing: 0) {
             Divider()
-            HStack {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .accessibilityHidden(true)
-                Text([consequence, trouble?.report.text].compactMap(\.self).joined(separator: " "))
-                    .font(.callout)
-                    .textSelection(.enabled)
-                // No `fixedSize`, for the same reason as in `ReportText`.
-                Spacer()
-                if let trouble {
-                    RemedyButton(remedy: trouble.report.remedy)
-                    TroubleDetailsButton(title: title, trouble: trouble)
+            // The column with the list is too narrow for the buttons beside the text.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    message.frame(idealWidth: 260, maxWidth: .infinity, alignment: .leading)
+                    buttons
                 }
-                Button("Try Again", action: tryAgain)
-                    .disabled(isBusy)
+                VStack(alignment: .leading, spacing: 8) {
+                    message
+                    ViewThatFits(in: .horizontal) {
+                        HStack { buttons }
+                        VStack(alignment: .trailing) { buttons }
+                    }
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
             .padding(10)
         }
         .background(.bar)
+    }
+
+    private var message: some View {
+        HStack {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text([consequence, trouble?.report.text].compactMap(\.self).joined(separator: " "))
+                .font(.callout)
+                .textSelection(.enabled)
+            // No `fixedSize`, for the same reason as in `ReportText`.
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let trouble {
+            RemedyButton(remedy: trouble.report.remedy).fixedSize()
+            TroubleDetailsButton(title: title, trouble: trouble).fixedSize()
+        }
+        Button("Try Again", action: tryAgain)
+            .disabled(isBusy)
+            .fixedSize()
     }
 }
 

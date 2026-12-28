@@ -14,6 +14,7 @@ struct ActivityArea: View {
             VStack(spacing: 0) {
                 Divider()
                 ActivitySummary(queue: queue, job: latest, showsDetails: $showsDetails)
+                    .layoutPriority(1)
                 if showsDetails {
                     Divider()
                     HStack(spacing: 0) {
@@ -41,6 +42,8 @@ struct ActivityArea: View {
                 }
             }
             .background(.bar)
+            // Before the list above it, or the end of a report is cut off: that is what someone can do about it.
+            .layoutPriority(1)
         }
     }
 
@@ -63,51 +66,32 @@ private struct ActivitySummary: View {
     @Binding var showsDetails: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            JobStateIcon(job: job)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 6) {
-                    Text(job.title).fontWeight(.medium)
-                    Text(job.stateTitle).foregroundStyle(.secondary)
-                }
-                .lineLimit(1)
-                if let report = job.report {
-                    ReportText(report: report)
-                } else if let detail {
-                    Text(detail)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                if let quiet = job.quietText {
-                    // No `fixedSize`, for the same reason as in `ReportText`.
-                    Text(quiet).font(.callout).textSelection(.enabled)
-                }
-            }
-            Spacer()
-            if let others {
-                Text(others)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                JobStateIcon(job: job)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 6) {
+                        Text(job.title).fontWeight(.medium)
+                        Text(job.stateTitle).foregroundStyle(.secondary)
+                    }
                     .lineLimit(1)
-                    .fixedSize()
-            }
-            RemedyButton(remedy: job.report?.remedy, goOn: { [job] in job.askAgain() })
-                .id(job.id)
-            if job.canRetry {
-                Button("Try Again") { job.askAgain() }
-                    .help("Shows the question again before anything happens")
-            }
-            Button(showsDetails ? "Hide Details" : "Show Details") { showsDetails.toggle() }
-            if job.outcome == nil {
-                Button("Cancel") { queue.cancel(job) }
-                    .disabled(job.state == .stopping)
-                    .help("Stop \(job.title)")
-            } else {
-                Button("Close") {
-                    showsDetails = false
-                    queue.clearEnded()
+                    if job.report == nil, let detail {
+                        Text(detail)
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    if let quiet = job.quietText {
+                        // No `fixedSize`, for the same reason as in `ReportText`.
+                        Text(quiet).font(.callout).textSelection(.enabled)
+                    }
                 }
+                Spacer()
+                buttons
+            }
+            // On its own, over the whole width: next to the buttons there is little room in a small window.
+            if let report = job.report {
+                ReportText(report: report).padding(.leading, 26)
             }
         }
         .padding(.horizontal, 12)
@@ -117,6 +101,33 @@ private struct ActivitySummary: View {
         }
         .onChange(of: job.quietText == nil) { _, isTalking in
             if !isTalking, let quiet = job.quietText { AccessibilityNotification.Announcement(quiet).post() }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let others {
+            Text(others)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        RemedyButton(remedy: job.report?.remedy, goOn: { [job] in job.askAgain() })
+            .id(job.id)
+        if job.canRetry {
+            Button("Try Again") { job.askAgain() }
+                .help("Shows the question again before anything happens")
+        }
+        Button(showsDetails ? "Hide Details" : "Show Details") { showsDetails.toggle() }
+        if job.outcome == nil {
+            Button("Cancel") { queue.cancel(job) }
+                .disabled(job.state == .stopping)
+                .help("Stop \(job.title)")
+        } else {
+            Button("Close") {
+                showsDetails = false
+                queue.clearEnded()
+            }
         }
     }
 

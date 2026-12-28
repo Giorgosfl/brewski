@@ -26,10 +26,10 @@ struct CatalogListView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     CatalogNote(catalog: catalog)
-                    if installed.problem != nil {
-                        NoteBar(
-                            "Couldn't check what is installed. The Installed marks may be missing or out of date.",
-                            isBusy: installed.isRefreshing
+                    if let problem = installed.problem {
+                        TroubleNote(
+                            consequence: "Couldn't check what is installed. The Installed marks may be missing or out of date.",
+                            title: "Check what is installed", trouble: problem, isBusy: installed.isRefreshing
                         ) {
                             installed.startRefresh()
                         }
