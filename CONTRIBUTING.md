@@ -8,7 +8,9 @@ Build, test and run commands are in the [README](README.md#build-and-run).
 | --- | --- |
 | `BrewskiCore` | Models and logic. No SwiftUI, so all of it can be tested. |
 | `Brewski` | The app. Everything is on the main actor by default. |
+| `BrewskiAsk` | A small helper in the app bundle that passes the admin password to `sudo`. Uses only the system's C functions. See [Asking for the admin password](#asking-for-the-admin-password). |
 | `BrewskiCoreTests` | Swift Testing (`import Testing`). XCTest isn't available without Xcode. |
+| `PretendSudo` | Stands in for `sudo` in tests and trials. In `Tests/PretendSudo/`, and never part of the app. |
 
 ## Who owns which files
 
@@ -86,10 +88,9 @@ let plan = await runner.run(BrewCommand(["install", "--dry-run", "--cask", "fire
 
 Good to know:
 
-- Always one argument per array element. `HOMEBREW_NO_ASK` and `HOMEBREW_NO_COLOR` are always set. `environment` is also where `SUDO_ASKPASS` can go.
-- There is no terminal and no input: a question gets no answer, and `sudo` fails at once without `SUDO_ASKPASS`.
+- Always one argument per array element. `HOMEBREW_NO_ASK` and `HOMEBREW_NO_COLOR` are always set.- There is no terminal and no input: a question gets no answer, and `sudo` fails at once. Only jobs in the queue that someone started can ask for the [admin password](#asking-for-the-admin-password). `SUDO_ASKPASS` in `environment` is ignored.
 - Without a terminal Homebrew doesn't report how far a download is, only that it started and finished.
-- Cancel sends what Ctrl-C sends. After 10 seconds whatever is left is told to stop, and 2 seconds later ended by force. Programs running as administrator can't be stopped by force.
+- Cancel sends what Ctrl-C sends. After 10 seconds whatever is left is told to stop, and 2 seconds later ended by force. A step that runs as administrator can't be stopped: the job stays on "Stopping…" until it is done, so nothing else starts meanwhile. Only quitting doesn't wait for it.
 - Output is limited to about the last 10,000 lines or 2 MB. `omittedLineCount` tells how much is gone.
 - Quitting while something runs asks first, then stops it. Closing the window lets it go on.
 - `isRoutine: true` is for a job that changes nothing that is installed and may start by itself. Only looking for updates is one. It isn't in the activity area unless something waits for it, leaves no trace, and quitting doesn't ask about it. Before a dry run, `await queue.routineJobsDone()`: the check could change what the dry run is about.
@@ -308,6 +309,31 @@ Things Homebrew does that you wouldn't expect:
 
 Some apps can only be installed, updated or uninstalled with `sudo`. Homebrew calls that itself, for single steps, and passes `-A` when `SUDO_ASKPASS` is set. `sudo` then runs that program and reads the password from its output. Ours is `BrewskiAsk`. It asks the app over a private connection, and the app shows the box.
 
+A new kind of change gets all of this by using the queue. What it has to do itself:
+
+- Say so in the question if it is known beforehand: `PasswordNeed.text(for:account:)`. `.certain` if Homebrew always asks, `.probable` if it depends on what it finds, and nothing if nobody knows. `AppDescription` finds it for installing and updating, `UninstallPlan` for uninstalling.
+- With `.certain` and a standard account, don't start: `PasswordNeed.refusal(for:)`.
+- Use `BrewResult.stoppedText` in the report of a job that was cancelled, and `BrewProblem(in:account:)` when it failed.
+
+| | |
+| --- | --- |
+| `BrewskiAsk` | What `sudo` runs. Passes on the question and the password. |
+| `PasswordHelper` | Where that is, and the signature by which the app recognises it. |
+| `PasswordDesk` | The connection of one job, with all the checks. |
+| `PasswordRequest` | One question. `BrewJob.passwordRequest` is the one that is open. |
+| `Secret` | The password, until it is passed on. |
+| `PasswordBox` | The box. An AppKit sheet, because it also has to come up on top of another question, and without a window. |
+| `Account` | Whether whoever is logged in is an administrator. |
+
+Things `sudo` and Homebrew do that you wouldn't expect:
+
+- **`sudo` asks for the password of whoever is logged in**, not for that of an administrator. So on a standard account no password works, and there is no box.
+- `sudo` gives three tries. After a failed install Homebrew puts things back, and that can call `sudo` again. By then three were wrong, so that isn't asked any more: more wrong ones could lock the account.
+- `sudo` remembers the password for 5 minutes, but without a terminal only for calls from the same parent process. So Homebrew's own steps ask once, a script of an installer can ask again, and the next job always does. Homebrew also makes `sudo` forget it before the first step.
+- Touch ID for `sudo`, if someone set that up, comes before the password. Then there is no box.
+- Someone's own `SUDO_ASKPASS` in Homebrew's `brew.env` wins from ours. Then that program asks.
+- Homebrew only passes on a few environment variables, so nothing else can be handed to the helper that way.
+
 ### What this protects against, and what it doesn't
 
 **Worth protecting:** the password itself, and the box. Someone who sees the box must be able to trust that it belongs to the job they started.
@@ -330,8 +356,9 @@ Some apps can only be installed, updated or uninstalled with `sudo`. Homebrew ca
 **Not protected against:**
 
 - **A program that runs as you and is out for your password.** It can draw a box that looks like ours, or change Brewski itself. No app can prevent that. What it can't do is use Brewski for it.
-- **What the job itself runs.** An installer that calls `sudo` on its own makes the box appear too, just as it would ask in Terminal. So the box only says which job it is for, not that every step is harmless.
+- **What the job itself runs.** An installer that calls `sudo` on its own makes the box appear too, just as it would ask in Terminal. The same goes for a program that changed Homebrew's own files, which belong to you. So the box only says which job it is for, not that every step is harmless.
 - **Traces in memory.** `Secret` wipes its own copy. macOS makes others while someone types, and Swift can't wipe those. They are gone when Brewski quits at the latest.
+- **A debugger on a debug build.** `scripts/run.sh` signs `BrewskiAsk` so that no other program can get into it. The one in `.build` isn't signed like that. The app itself isn't either, because that could change what macOS lets it do with other apps.
 - **An administrator of this Mac**, who can look into every process.
 
 ## Trying commands
@@ -343,6 +370,16 @@ BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 ```
 
 **To try installing, uninstalling, updating or cleaning up, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder all of it works and changes only files in there. `newest.txt` says which versions are the newest. Files called `case-<name>` (installing), `uninstall-<name>`, `upgrade-<name>` and `update-case` make it bring extras, take long or go wrong. `leftovers.txt` and `unneeded.txt` say what can be cleaned up, and `cleanup-case` makes that go wrong. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. Give a copy for trying things out a bundle identifier of its own, or it shares its settings with the real one. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
+
+**The admin password** works there too, with `Tests/PretendSudo` and a password you made up. **Never use a real password, and never run the real `sudo` for a test, not even `sudo -n`:** wrong tries are logged and can lock the account. With `BREWSKI_BREW_PATHS` set, a debug build only knows the link `sudo` next to that `brew`, and asks nothing without one.
+
+```bash
+ln -s "$PWD/.build/debug/PretendSudo" /some/folder/sudo
+printf %s 'made up' | shasum -a 256 | cut -c1-64 >/some/folder/sudo-password
+echo password >/some/folder/case-zoom
+```
+
+`BREWSKI_STANDARD_ACCOUNT=1` shows what a standard account gets to see. `scripts/find-password` looks for a made-up password in files and in the system log.
 
 ## Things that will catch you out
 
