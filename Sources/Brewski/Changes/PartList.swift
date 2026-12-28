@@ -18,6 +18,12 @@ struct PartList: View {
         let rows: [Row]
 
         var id: String { title }
+
+        /// By position, because nothing says that names are unique. And with the title, because the
+        /// list mixes up rows of different sections that have the same id.
+        fileprivate var identified: [(id: String, row: Row)] {
+            rows.enumerated().map { ("\($0.offset) \(title)", $0.element) }
+        }
     }
 
     let sections: [Section]
@@ -26,8 +32,7 @@ struct PartList: View {
         List {
             ForEach(sections) { section in
                 SwiftUI.Section {
-                    // By position: nothing says that names are unique.
-                    ForEach(section.rows.indices, id: \.self) { PartRow(row: section.rows[$0]) }
+                    ForEach(section.identified, id: \.id) { PartRow(row: $0.row) }
                 } header: {
                     // With one section, the text above the list already says what this is.
                     if sections.count > 1 { Text(section.title) }

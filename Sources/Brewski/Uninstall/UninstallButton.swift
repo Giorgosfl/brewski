@@ -9,7 +9,7 @@ struct UninstallButton: View {
     var showsToken = false
 
     var body: some View {
-        Button("Uninstall…") { uninstaller.ask(about: item.id) }
+        Button("Uninstall") { uninstaller.ask(about: item.id) }
             .accessibilityLabel(showsToken ? "Uninstall \(item.displayName), \(item.token)" : "Uninstall \(item.displayName)")
             .help("Uninstall \(item.displayName)")
             // Rows are reused. A press that began on one item must not count for another.

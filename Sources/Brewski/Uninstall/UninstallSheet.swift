@@ -81,7 +81,11 @@ private struct UninstallSheet: View {
             }
             ForEach(plan.consequences(for: item.displayName, deletingData: check.deletesData), id: \.self) { paragraph($0) }
             let sections = sections(of: plan)
-            if !sections.isEmpty { PartList(sections: sections) }
+            if !sections.isEmpty {
+                // Only extras: the sentence above already says that they go too.
+                if sections.map(\.title) != [extrasTitle] { paragraph("This goes:") }
+                PartList(sections: sections)
+            }
             if plan.canDeleteData { dataChoice }
             if warnings.isEmpty {
                 if plan.contents == .tool { WordsOnDemand(words: words) }
@@ -134,13 +138,15 @@ private struct UninstallSheet: View {
         }
     }
 
+    private let extrasTitle = "Extras that go too"
+
     private func sections(of plan: UninstallPlan) -> [PartList.Section] {
         let parts = (plan.record?.parts ?? []).map {
             PartList.Row(symbol: $0.type == "app" ? "macwindow" : "doc", title: $0.name, detail: $0.detail)
         }
         return [
-            PartList.Section(title: "What goes", rows: parts + (plan.record?.steps ?? []).map(PartList.Row.init)),
-            PartList.Section(title: "Extras that go too", parts: plan.extras),
+            PartList.Section(title: "The app", rows: parts + (plan.record?.steps ?? []).map(PartList.Row.init)),
+            PartList.Section(title: extrasTitle, parts: plan.extras),
             PartList.Section(
                 title: "Settings and data, as far as they are there",
                 rows: check.deletesData ? (plan.record?.dataSteps ?? []).map(PartList.Row.init) : []
