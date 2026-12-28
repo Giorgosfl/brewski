@@ -56,11 +56,13 @@ struct PasswordWordingTests {
         #expect(first.title == "“Install Zoom” needs your password")
         #expect(first.label == "Password of Ada")
         #expect(first.problem == nil)
+        let another = PasswordRequest(isRetry: false, isAnotherStep: true, question: "Password:")
+        #expect(another.words(for: "Install Zoom", user: "Ada").explanation.hasPrefix("It is needed once more, for another step."))
         #expect(first.promise.contains("Cancel stops “Install Zoom”"))
         let second = PasswordRequest(isRetry: true, question: "Password:").words(for: "Install Zoom", user: "Ada")
         #expect(second.problem == "That password wasn't right. Try again.")
         let odd = PasswordRequest(isRetry: false, question: "PIN for card").words(for: "Install Zoom", user: "Ada")
-        #expect(odd.explanation == "macOS asks: “PIN for card”")
+        #expect(odd.explanation == "What is asked for: “PIN for card”")
         #expect(odd.label == "Answer")
     }
 

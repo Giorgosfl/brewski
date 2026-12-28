@@ -209,7 +209,8 @@ final class PasswordDesk: @unchecked Sendable {
         guard !answered.contains(where: { $0.key != sudo && $0.value.count >= Self.usualTries }) else { return dismiss(visitor) }
 
         // The same `sudo` only asks the same thing again if the answer was wrong.
-        let request = PasswordRequest(isRetry: answered[sudo]?.contains(text) == true, question: text)
+        let request = PasswordRequest(
+            isRetry: answered[sudo]?.contains(text) == true, isAnotherStep: answered.keys.contains { $0 != sudo }, question: text)
         answered[sudo, default: []].append(text)
         question = Question(request: request, visitor: visitor, sudo: sudo)
         onChange?(request)

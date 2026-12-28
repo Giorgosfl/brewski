@@ -34,9 +34,15 @@ import Testing
         try await target.trial.untilAsked(target.job)
         #expect(target.trial.requests.count == 1)
         target.job.answer(try #require(target.job.passwordRequest).id, with: try #require(Secret(target.trial.password)))
-        #expect(await target.job.result().outcome == .succeeded)
+        #expect(try await end(of: target.job).outcome == .succeeded)
         #expect(try target.trial.log == ["right"])
         #expect(!FileManager.default.fileExists(atPath: target.folder.path))
+    }
+
+    /// With a limit, because a box that shouldn't be there would stay open.
+    private func end(of job: BrewJob) async throws -> BrewResult {
+        try await eventually(within: .seconds(5)) { job.outcome != nil }
+        return await job.result()
     }
 
     @Test func theFolderIsOnlyForThisUser() async throws {
@@ -104,7 +110,7 @@ import Testing
         let target = try await target()
         let other = try PasswordTrial()
         let job = other.addScript(#"SUDO_ASKPASS="\#(target.ask.path)" "$1" -A -E -- /usr/bin/true"#)
-        #expect(await job.result().output.text.contains("ended with 1"))
+        #expect(try await end(of: job).output.text.contains("ended with 1"))
         #expect(target.trial.requests.isEmpty && other.requests.isEmpty)
         try await finish(target)
     }
@@ -120,7 +126,7 @@ import Testing
         let target = try await target()
         try Data(repeating: 7, count: 32).write(to: target.folder.appending(path: "key"))
         try target.letItAsk()
-        _ = await target.job.result()
+        _ = try await end(of: target.job)
         #expect(target.trial.requests.isEmpty)
         #expect(try target.trial.log == ["nothing"])
     }
@@ -136,7 +142,7 @@ import Testing
         try FileManager.default.removeItem(at: target.ask)
         try FileManager.default.createSymbolicLink(at: target.ask, withDestinationURL: copy)
         try target.letItAsk()
-        _ = await target.job.result()
+        _ = try await end(of: target.job)
         #expect(target.trial.requests.isEmpty)
         #expect(try target.trial.log == ["nothing"])
     }
@@ -168,7 +174,7 @@ import Testing
         try await eventually { try target.trial.log == ["nothing"] }
         #expect(target.trial.requests.count == 1)
         target.job.answer(try #require(target.job.passwordRequest).id, with: try #require(Secret(target.trial.password)))
-        _ = await target.job.result()
+        _ = try await end(of: target.job)
         #expect(try target.trial.log == ["nothing", "right"])
         #expect(target.trial.requests.count == 1)
     }
@@ -197,11 +203,11 @@ import Testing
         try await eventually { try trial.log == ["wrong", "right"] }
         #expect(try await look().contains(trial.bin.path))
         try trial.homebrew.write("", to: "go")
-        #expect(await job.result().outcome == .succeeded)
+        #expect(try await end(of: job).outcome == .succeeded)
 
         var everything = ""
         dump(job, to: &everything)
-        dump(await job.result(), to: &everything)
+        dump(try await end(of: job), to: &everything)
         dump(trial.requests, to: &everything)
         everything += job.output.text + "\(String(describing: BrewProblem(in: job.output)))"
         #expect(!everything.contains(trial.password) && !everything.contains(wrong))
@@ -240,6 +246,8 @@ private final class Visitor {
         connection = socket(AF_UNIX, SOCK_STREAM, 0)
         var on: Int32 = 1
         setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        var patience = timeval(tv_sec: 3, tv_usec: 0)
+        setsockopt(connection, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: Array(socketFile.path.utf8).prefix(103)) }
@@ -253,12 +261,13 @@ private final class Visitor {
 
     deinit { close(connection) }
 
-    /// What it gets for an answer, or `nil` if it is disconnected without one.
+    /// What it gets for an answer, or `nil` if it is disconnected without one. Nothing if it is left waiting.
     func ask(_ question: String, key: Data) -> Data? {
         let message = key + [0, UInt8(question.utf8.count)] + Data(question.utf8)
         _ = message.withUnsafeBytes { write(connection, $0.baseAddress, $0.count) }
         var answer = [UInt8](repeating: 0, count: 2_000)
         let count = read(connection, &answer, answer.count)
+        if count == -1, errno == EAGAIN { return Data() }
         return count > 0 ? Data(answer[..<count]) : nil
     }
 }

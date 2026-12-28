@@ -58,8 +58,9 @@ extension PasswordRequest {
     public func words(for title: String, user: String) -> Words {
         Words(
             title: "“\(title)” needs \(question == nil ? "your password" : "an answer")",
-            explanation: question.map { "macOS asks: “\($0)”" }
-                ?? "Homebrew has to change something that only an administrator of this Mac can change. "
+            explanation: question.map { "What is asked for: “\($0)”" }
+                ?? (isAnotherStep ? "It is needed once more, for another step. " : "")
+                    + "Homebrew has to change something that only an administrator of this Mac can change. "
                     + "Type the password you log in to this Mac with.",
             problem: isRetry ? (question == nil ? "That password wasn't right. Try again." : "That wasn't right. Try again.") : nil,
             label: question == nil ? "Password of \(user)" : "Answer",

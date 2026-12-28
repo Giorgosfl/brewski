@@ -70,7 +70,7 @@ import Foundation
         return folder.appending(path: name)
     }
 
-    /// Runs a program outside of any job, and gives its exit code and what it printed.
+    /// Runs a program outside of any job, and gives its exit code and what it printed. Ends it if it takes too long.
     static func run(_ program: URL, _ arguments: [String], environment: [String: String] = [:]) async throws -> (Int32, String) {
         let process = Process()
         let output = Pipe()
@@ -81,6 +81,11 @@ import Foundation
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice
         try process.run()
+        let limit = Task {
+            try await Task.sleep(for: .seconds(5))
+            kill(process.processIdentifier, SIGKILL)
+        }
+        defer { limit.cancel() }
         // It can be more than fits in the pipe, so read while it runs, and not where the tests run.
         let said = await Task.detached { output.fileHandleForReading.readDataToEndOfFile() }.value
         while process.isRunning { try await Task.sleep(for: .milliseconds(2)) }

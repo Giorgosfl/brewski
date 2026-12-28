@@ -5,7 +5,8 @@ import BrewskiCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let homebrew = HomebrewModel(locator: .forApp)
     let catalog = CatalogStore(provider: HomebrewCatalog())
-    let queue = BrewQueue()
+    let queue = BrewQueue(passwords: .forBrewski)
+    private var passwordBox: PasswordBox?
     /// Made here and not in the window, because jobs go on when the window is closed.
     private(set) lazy var installed = InstalledStore(queue: queue) { [homebrew] in homebrew.runner }
     private(set) lazy var updates = UpdateStore(queue: queue, installed: installed) { [homebrew] in homebrew.runner }
@@ -36,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var terminationSignal: (any DispatchSourceSignal)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        passwordBox = PasswordBox(queue: queue)
         // `kill` ends an app without asking it anything. Tidy up then too. Nobody may be there to
         // answer a question, so don't ask one.
         signal(SIGTERM, SIG_IGN)

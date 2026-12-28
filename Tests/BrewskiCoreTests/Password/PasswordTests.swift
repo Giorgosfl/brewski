@@ -72,6 +72,7 @@ import Testing
         #expect(await trial.add("administrator", how).result().outcome == .succeeded)
         // The second isn't there because the first was wrong.
         #expect(trial.requests.map(\.isRetry) == [false, false])
+        #expect(trial.requests.map(\.isAnotherStep) == [false, true])
         #expect(try trial.log == ["right", "right"])
     }
 
