@@ -17,26 +17,3 @@ struct UninstallButton: View {
             .id(item.id)
     }
 }
-
-/// The part of the details page about uninstalling. Takes no space when there is nothing to do.
-struct UninstallArea: View {
-    let item: CatalogItem
-    let showsToken: Bool
-    let changes: Changes
-
-    var body: some View {
-        switch changes.uninstaller.state(of: item.id) {
-        case .available:
-            UninstallButton(item: item, uninstaller: changes.uninstaller, showsToken: showsToken)
-                .controlSize(.large)
-        case .unknown(isChecking: false):
-            HStack(spacing: 10) {
-                Text("Couldn't check whether this is still installed.").foregroundStyle(.secondary)
-                Button("Try Again") { changes.installed.startRefresh() }
-            }
-        case .busy, .notInstalled, .noHomebrew, .unknown(isChecking: true):
-            // Shown elsewhere, as is that there is no Homebrew.
-            EmptyView()
-        }
-    }
-}

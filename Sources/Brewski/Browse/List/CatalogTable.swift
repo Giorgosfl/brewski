@@ -11,12 +11,18 @@ struct CatalogTable: NSViewRepresentable {
     /// Rows that belong together. The title is a row of its own.
     struct Section: Equatable {
         var title: String?
-        let items: [CatalogItem]
+        /// Beside the title, for example how many there are.
+        var note: String?
+        /// What isn't the row of an item, between the title and the items.
+        var blocks: [TableBlock] = []
+        var items: [CatalogItem] = []
         /// When these rows are for something else than the rest of the table.
         var purpose: CatalogRow.Purpose?
 
         /// How many rows it takes, title included.
-        var rowCount: Int { items.count + (title == nil ? 0 : 1) }
+        var rowCount: Int { items.count + firstItem }
+        /// In which of its rows the items start.
+        fileprivate var firstItem: Int { blocks.count + (title == nil ? 0 : 1) }
     }
 
     /// Where to scroll to when the items change.
@@ -28,23 +34,26 @@ struct CatalogTable: NSViewRepresentable {
     }
 
     let sections: [Section]
-    let lookAlikes: Set<CatalogItem.ID>
+    var lookAlikes: Set<CatalogItem.ID> = []
     /// To mark what is installed. `nil` while that isn't known.
-    let installed: InstalledContents?
+    var installed: InstalledContents?
     var purpose = CatalogRow.Purpose.browse
     /// Rows look up here what is happening to their item, and update by themselves when it changes.
     let changes: Changes
-    let place: Place
+    var place = Place.stays
     @Binding var selection: CatalogItem.ID?
     /// For letters beside the list.
     var link: ListLink?
     /// `false` while something else lies over it. It then keeps its place, but gets no keys.
     var isActive = true
+    /// Whether the arrow keys go through the list as soon as it is there.
+    var takesFocus = false
+    var label = "Apps and command-line tools"
     /// What a click or Return does. Without it, choosing a row is all there is.
     var open: ((CatalogItem.ID) -> Void)?
 
     func makeCoordinator() -> Coordinator {
-        sections.contains { $0.title != nil }
+        purpose != .browse
             ? TitledCoordinator(selection: $selection, changes: changes)
             : Coordinator(selection: $selection, changes: changes)
     }
@@ -54,12 +63,13 @@ struct CatalogTable: NSViewRepresentable {
         table.addTableColumn(NSTableColumn(identifier: CatalogCell.identifier))
         table.headerView = nil
         table.style = .plain
-        table.rowHeight = CatalogRow.height
+        table.rowHeight = purpose.height
         table.intercellSpacing = .zero
         table.backgroundColor = .clear
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.floatsGroupRows = false
-        table.setAccessibilityLabel("Apps and command-line tools")
+        table.setAccessibilityLabel(label)
+        table.takesFocus = takesFocus && selection != nil
         table.focusRingType = .none
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
@@ -70,6 +80,8 @@ struct CatalogTable: NSViewRepresentable {
         let scrollView = NSScrollView()
         scrollView.documentView = table
         scrollView.hasVerticalScroller = true
+        // Otherwise a list that fits is wider than one that doesn't, and nothing is in line any more.
+        if purpose != .browse { scrollView.autohidesScrollers = false }
         scrollView.drawsBackground = false
         context.coordinator.watchSize(of: scrollView)
         return scrollView
@@ -77,6 +89,8 @@ struct CatalogTable: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.selection = $selection
+        // Views in a table don't get this by themselves.
+        context.coordinator.environment = context.environment
         context.coordinator.show(self)
         if scrollView.isHidden == isActive {
             let hadFocus = scrollView.window?.firstResponder === context.coordinator.table
@@ -88,12 +102,13 @@ struct CatalogTable: NSViewRepresentable {
     class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let table = KeyTable()
         var selection: Binding<CatalogItem.ID?>
+        var environment = EnvironmentValues()
 
         private let changes: Changes
-        private var sections: [Section] = []
+        fileprivate private(set) var sections: [Section] = []
         private var lookAlikes: Set<CatalogItem.ID> = []
         private var installed: InstalledContents?
-        private var purpose = CatalogRow.Purpose.browse
+        fileprivate private(set) var purpose = CatalogRow.Purpose.browse
         private var place = Place.startsOver(unlessChanged: 0)
         /// The table also reports selections made from code. Those aren't the person's choice.
         private var isUpdating = false
@@ -132,8 +147,10 @@ struct CatalogTable: NSViewRepresentable {
                 place = new.place
                 table.reloadData()
                 scroll(to: top)
-            } else if marksChanged {
-                updateRows()
+            } else {
+                // Two blocks count as the same when they are about the same, whatever they say.
+                sections = new.sections
+                updateRows(marksChanged: marksChanged)
             }
             showSelection()
             tellLetter()
@@ -212,35 +229,42 @@ struct CatalogTable: NSViewRepresentable {
         }
 
         /// Only the rows that exist. The others are made with the right marks when they are needed.
-        private func updateRows() {
+        private func updateRows(marksChanged: Bool) {
+            guard marksChanged || sections.contains(where: { !$0.blocks.isEmpty }) else { return }
             table.enumerateAvailableRowViews { rowView, row in
-                guard let content = self.content(at: row), let cell = rowView.view(atColumn: 0) as? CatalogCell else { return }
-                cell.content = content
+                switch rowView.view(atColumn: 0) {
+                case let cell as CatalogCell where marksChanged:
+                    if let content = self.content(at: row) { cell.content = content }
+                case let cell as BlockCell:
+                    if case .block(let block) = self.entry(at: row) { cell.show(block, self.environment) }
+                default: break
+                }
             }
         }
 
         // MARK: Rows
 
-        /// `nil` for a title.
-        private func item(at row: Int) -> CatalogItem? { entry(at: row)?.item }
+        enum Entry {
+            case title(String, note: String?)
+            case block(TableBlock)
+            case item(CatalogItem, Section, isLast: Bool)
+        }
 
-        private func entry(at row: Int) -> (item: CatalogItem, section: Section)? {
+        /// `nil` for a title or a block.
+        private func item(at row: Int) -> CatalogItem? {
+            if case .item(let item, _, _) = entry(at: row) { item } else { nil }
+        }
+
+        func entry(at row: Int) -> Entry? {
             var index = row
             for section in sections {
                 if index < section.rowCount {
-                    if section.title != nil { index -= 1 }
-                    return section.items.indices.contains(index) ? (section.items[index], section) : nil
+                    if let title = section.title, index == 0 { return .title(title, note: section.note) }
+                    let place = index - section.firstItem
+                    if place < 0 { return .block(section.blocks[section.blocks.count + place]) }
+                    return .item(section.items[place], section, isLast: place == section.items.count - 1)
                 }
                 index -= section.rowCount
-            }
-            return nil
-        }
-
-        func title(at row: Int) -> String? {
-            var first = 0
-            for section in sections {
-                if row == first, let title = section.title { return title }
-                first += section.rowCount
             }
             return nil
         }
@@ -248,9 +272,7 @@ struct CatalogTable: NSViewRepresentable {
         private func row(of id: CatalogItem.ID) -> Int? {
             var first = 0
             for section in sections {
-                if let index = section.items.firstIndex(where: { $0.id == id }) {
-                    return first + index + (section.title == nil ? 0 : 1)
-                }
+                if let index = section.items.firstIndex(where: { $0.id == id }) { return first + index + section.firstItem }
                 first += section.rowCount
             }
             return nil
@@ -262,11 +284,13 @@ struct CatalogTable: NSViewRepresentable {
         /// The item at the top of the window, and how far it is scrolled out of view.
         private var topRow: (id: CatalogItem.ID, offset: CGFloat)? {
             let top = top
-            var row = table.row(at: NSPoint(x: 0, y: top))
-            guard top > 0, row >= 0 else { return nil }
-            if title(at: row) != nil { row += 1 }
-            guard let item = item(at: row) else { return nil }
-            return (item.id, top - table.rect(ofRow: row).minY)
+            let first = table.row(at: NSPoint(x: 0, y: top))
+            guard top > 0, first >= 0 else { return nil }
+            // Titles and blocks can't be found back, so the first item after them.
+            for row in first..<table.numberOfRows {
+                if let item = item(at: row) { return (item.id, top - table.rect(ofRow: row).minY) }
+            }
+            return nil
         }
 
         private func scroll(to place: (id: CatalogItem.ID, offset: CGFloat)?) {
@@ -307,7 +331,7 @@ struct CatalogTable: NSViewRepresentable {
                 return
             }
             let visible = table.visibleRect
-            guard visible.height >= CatalogRow.height else { return }
+            guard visible.height >= purpose.height else { return }
             isRevealPending = false
             let place = table.rect(ofRow: row)
             guard !visible.contains(place) else { return }
@@ -335,22 +359,38 @@ struct CatalogTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            guard let content = content(at: row) else { return title(at: row).map(TitleCell.init) }
-            if let cell = tableView.makeView(withIdentifier: CatalogCell.identifier, owner: nil) as? CatalogCell {
-                cell.content = content
+            switch entry(at: row) {
+            case nil: return nil
+            case .title(let title, let note): return TitleCell(title, note: note)
+            case .block(let block):
+                let cell = tableView.makeView(withIdentifier: BlockCell.identifier, owner: nil) as? BlockCell ?? BlockCell()
+                cell.heightChanged = { [weak self] in self?.heightChanged(of: $0, to: $1) }
+                cell.show(block, environment)
                 return cell
+            case .item:
+                guard let content = content(at: row) else { return nil }
+                if let cell = tableView.makeView(withIdentifier: CatalogCell.identifier, owner: nil) as? CatalogCell {
+                    cell.content = content
+                    return cell
+                }
+                return CatalogCell(content)
             }
-            return CatalogCell(content)
         }
 
-        /// `nil` for a title.
+        /// Only the table with titles has rows of different heights.
+        func heightChanged(of id: String, to height: CGFloat) {}
+
+        /// `nil` for a title or a block.
         private func content(at row: Int) -> CatalogCell.Content? {
-            guard let (item, section) = entry(at: row) else { return nil }
+            guard case .item(let item, let section, let isLast) = entry(at: row) else { return nil }
+            let purpose = section.purpose ?? purpose
             return CatalogCell.Content(
                 item: item,
-                showsToken: lookAlikes.contains(item.id),
+                showsToken: lookAlikes.contains(item.id) || (purpose != .browse && item.token.contains("/")),
                 installed: installed?.item(item.id),
-                purpose: section.purpose ?? purpose,
+                contents: installed,
+                purpose: purpose,
+                hasLine: !isLast || purpose == .browse,
                 changes: changes,
                 open: open.map { open in { open(item.id) } }
             )
@@ -364,26 +404,84 @@ struct CatalogTable: NSViewRepresentable {
         }
     }
 
-    /// Titles have another height. Apart, because a table that can ask for heights asks for the
-    /// height of every row, and Browse has thousands that are all the same.
+    /// For a list with titles, blocks and rows of different heights. Apart, because a table that can ask
+    /// for heights asks for the height of every row, and Browse has thousands that are all the same.
     final class TitledCoordinator: Coordinator {
+        /// As they were measured last.
+        private var heights: [String: CGFloat] = [:]
+
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-            title(at: row) == nil ? CatalogRow.height : 32
+            switch entry(at: row) {
+            case .title: row == 0 ? 34 : 46
+            case .block(let block): block.height ?? heights[block.id] ?? measure(block)
+            case .item(_, let section, _): (section.purpose ?? purpose).height
+            case nil: purpose.height
+            }
         }
 
-        func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool {
-            title(at: row) != nil
+        /// Beforehand, so nothing jumps when it appears.
+        private func measure(_ block: TableBlock) -> CGFloat {
+            let width = table.enclosingScrollView?.contentView.bounds.width ?? 0
+            guard width > 0 else { return 100 }
+            let view = NSHostingController(rootView: BlockCell.Content(block: block, environment: environment, heightChanged: nil))
+            let height = view.sizeThatFits(in: CGSize(width: width, height: 10_000)).height.rounded(.up)
+            heights[block.id] = height
+            return height
         }
 
-        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
-            title(at: row) == nil
+        override func heightChanged(of id: String, to height: CGFloat) {
+            guard height > 0, abs((heights[id] ?? 0) - height) > 0.5 else { return }
+            heights[id] = height
+            // Not in the middle of putting the rows in their place.
+            Task { [self] in
+                let rows = (0..<table.numberOfRows).filter { row in
+                    if case .block(let block) = entry(at: row) { block.id == id } else { false }
+                }
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = 0
+                    table.noteHeightOfRows(withIndexesChanged: IndexSet(rows))
+                }
+            }
         }
+
+        private func isItem(_ row: Int) -> Bool { if case .item = entry(at: row) { true } else { false } }
+
+        func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { !isItem(row) }
+
+        func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { isItem(row) }
     }
+}
+
+/// Something in a `CatalogTable` that isn't the row of an item, such as a card.
+struct TableBlock: Equatable, Identifiable {
+    let id: String
+    /// `nil` if it has to be measured. With thousands of them, better not.
+    let height: CGFloat?
+    let content: AnyView
+
+    init(_ id: String, height: CGFloat? = nil, @ViewBuilder content: () -> some View) {
+        self.id = id
+        self.height = height
+        self.content = AnyView(content())
+    }
+
+    /// Whether they are about the same. What is in them can still differ.
+    static func == (one: TableBlock, other: TableBlock) -> Bool { one.id == other.id && one.height == other.height }
 }
 
 /// A table that opens its row with Return.
 final class KeyTable: NSTableView {
     var returnPressed: (() -> Bool)?
+    /// Whether the keyboard is for this table as soon as it is on screen.
+    var takesFocus = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard takesFocus, window != nil else { return }
+        takesFocus = false
+        // Later, because whatever was here before is still going away.
+        Task { window?.makeFirstResponder(self) }
+    }
 
     override func keyDown(with event: NSEvent) {
         // Return, and Enter on a number pad.
@@ -442,25 +540,89 @@ private final class CatalogRowView: NSTableRowView {
 }
 
 /// The title above a group of rows.
-final class TitleCell: NSTableCellView {
-    init(_ title: String) {
+private final class TitleCell: NSTableCellView {
+    init(_ title: String, note: String?) {
         super.init(frame: .zero)
         let label = NSTextField(labelWithString: title)
-        label.font = .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
-        label.textColor = Look.nsColor(\.secondText)
-        label.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(label)
-        textField = label
+        label.font = .systemFont(ofSize: 15, weight: .bold)
+        label.textColor = Look.nsColor(\.text)
+        // Not as `textField`: a table gives those in its titles a small font of its own.
+        let second = NSTextField(labelWithString: note ?? "")
+        second.font = .systemFont(ofSize: 13)
+        second.textColor = Look.nsColor(\.thirdText)
+        second.lineBreakMode = .byTruncatingTail
+        second.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        for view in [label, second] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CatalogRow.inset),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
+            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -8),
+            second.leadingAnchor.constraint(equalTo: label.trailingAnchor, constant: 6),
+            second.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -CatalogRow.inset),
+            second.firstBaselineAnchor.constraint(equalTo: label.firstBaselineAnchor),
         ])
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("Not used")
+    }
+}
+
+/// Puts a `TableBlock` in the table, and says how high it is.
+private final class BlockCell: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("block")
+
+    var heightChanged: ((String, CGFloat) -> Void)?
+    private let host = NSHostingView<Content?>(rootView: nil)
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        host.sizingOptions = []
+        host.autoresizingMask = [.width, .height]
+        addSubview(host)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("Not used")
+    }
+
+    override var backgroundStyle: NSView.BackgroundStyle {
+        get { .normal }
+        set {}
+    }
+
+    func show(_ block: TableBlock, _ environment: EnvironmentValues) {
+        host.rootView = Content(block: block, environment: environment) { [weak self] in self?.heightChanged?($0, $1) }
+    }
+
+    struct Content: View {
+        let block: TableBlock
+        let environment: EnvironmentValues
+        let heightChanged: ((String, CGFloat) -> Void)?
+
+        var body: some View {
+            Group {
+                if let height = block.height {
+                    block.content.frame(maxWidth: .infinity, alignment: .leading).frame(height: height)
+                } else {
+                    block.content
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heightChanged?(block.id, $0) }
+                        .frame(maxHeight: heightChanged == nil ? nil : .infinity, alignment: .top)
+                }
+            }
+            // A cell is reused, and what was open in one block isn't in the next.
+            .id(block.id)
+            .padding(.horizontal, CatalogRow.inset)
+            .foregroundStyle(Look.text)
+            .environment(\.self, environment)
+        }
     }
 }
 
@@ -502,7 +664,9 @@ private final class CatalogCell: NSTableCellView {
         let item: CatalogItem
         let showsToken: Bool
         let installed: InstalledItem?
+        let contents: InstalledContents?
         let purpose: CatalogRow.Purpose
+        let hasLine: Bool
         let changes: Changes
         let open: (() -> Void)?
 
@@ -511,7 +675,9 @@ private final class CatalogCell: NSTableCellView {
                 item: item,
                 showsToken: showsToken,
                 installed: installed,
+                contents: contents,
                 purpose: purpose,
+                hasLine: hasLine,
                 changes: changes,
                 open: open
             )

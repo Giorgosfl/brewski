@@ -7,47 +7,81 @@ struct DoctorView: View {
     let homebrew: HomebrewModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if let result = doctor.result {
-                    DoctorResultView(result: result)
-                    DoctorButton(doctor: doctor, title: "Check Again")
-                } else {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Is Homebrew itself all right?").font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                        Text("Homebrew can check itself for problems. It only looks, and changes nothing. That mostly takes a few seconds.")
+        SectionPage(title: title, subtitle: subtitle) {
+            if doctor.result != nil { DoctorButton(doctor: doctor, title: "Check Again") }
+        } content: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if doctor.activity != nil {
+                        DoctorProgress(doctor: doctor).padding(4).card(padding: 16)
+                    } else if doctor.result == nil {
+                        StateCard(
+                            tone: .unknown, symbol: "stethoscope", title: "Nobody has looked yet",
+                            message: "Homebrew can check itself for problems. It only looks, and changes nothing. "
+                                + "That mostly takes a few seconds."
+                        ) {
+                            DoctorButton(doctor: doctor, title: "Check Now").buttonStyle(.look(.main, .sheet))
+                        }
                     }
-                    DoctorButton(doctor: doctor).buttonStyle(.borderedProminent)
+                    if let result = doctor.result {
+                        if result.report.verdict == .ready {
+                            StateCard(
+                                tone: .good, symbol: "checkmark", title: result.report.headline,
+                                message: result.report.summary
+                            ) { EmptyView() }
+                        }
+                        DoctorFindings(result: result)
+                    }
+                    HomebrewPlaceView(homebrew: homebrew).card(padding: 16)
                 }
-                Divider()
-                HomebrewPlaceView(homebrew: homebrew)
+                .padding(.trailing, Look.Space.trailing)
+                .padding(.top, 4)
+                .padding(.bottom, 28)
             }
-            .frame(maxWidth: 640, alignment: .leading)
-            .padding(24)
-            .frame(maxWidth: .infinity)
         }
+    }
+
+    private var title: String {
+        if doctor.activity != nil { return "Checking…" }
+        guard let report = doctor.result?.report else { return "Not checked yet" }
+        return report.verdict == .ready ? "Homebrew works" : report.headline
+    }
+
+    private var subtitle: String {
+        guard let result = doctor.result else { return "Homebrew · Is Homebrew itself all right?" }
+        let date = "Checked \(result.date.inWords)"
+        return result.report.verdict == .ready ? "Homebrew · \(date)" : "\(result.report.summary) \(date)."
     }
 }
 
-/// Starts the check, and shows that it is going on.
+/// Starts the check. Goes with a `DoctorProgress` somewhere near.
 struct DoctorButton: View {
     let doctor: Doctor
     var title = "Check My Homebrew"
 
     var body: some View {
-        if let activity = doctor.activity {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(words(of: activity))
-                    Button("Stop", action: doctor.stop).disabled(activity == .stopping)
-                }
-                SlowNote(advice: "You can wait, or stop it.")
-            }
-        } else {
-            Button(title, action: doctor.check)
+        if doctor.activity == nil {
+            Button(title, systemImage: "stethoscope", action: doctor.check)
                 .disabled(!doctor.canCheck)
                 .help("Let Homebrew check itself. This changes nothing.")
+        } else {
+            Button("Stop", action: doctor.stop).disabled(doctor.activity == .stopping)
+        }
+    }
+}
+
+/// Shows that the check is going on. Takes no space otherwise.
+struct DoctorProgress: View {
+    let doctor: Doctor
+
+    var body: some View {
+        if let activity = doctor.activity {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(words(of: activity)).look(.sectionTitle)
+                PouringTube(label: words(of: activity))
+                SlowNote(advice: "You can wait, or stop it.")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

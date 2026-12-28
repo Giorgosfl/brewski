@@ -1,28 +1,43 @@
 import BrewskiCore
 import SwiftUI
 
-/// For what there is a newer version, with the same details page as Browse.
+/// For what there is a newer version. A row leads to the page of the item.
 struct UpdatesView: View {
     let changes: Changes
     let catalog: CatalogStore
-    let homebrew: HomebrewModel
-
-    @ViewState private var selection: CatalogItem.ID?
+    let list: SectionList
 
     private var updates: UpdateStore { changes.updates }
     private var updater: Updater { changes.updater }
 
     var body: some View {
-        content
-            .toolbar {
-                ToolbarItem {
-                    Button("Check for Updates", systemImage: "arrow.clockwise", action: check)
-                        .keyboardShortcut("r")
-                        .disabled(!updates.canCheck)
-                        .help("Check for updates now")
-                }
+        let groups = groups
+        SectionPage(title: "Updates", subtitle: subtitle(groups)) {
+            if groups?.isUpToDate != true { checkButton }
+            if updater.progress?.isOver == false {
+                Button("Stop", action: updater.stop)
+                    .disabled(updater.progress?.isStopping == true)
+                    .help("Stop this update, and don't start the ones that wait")
+            } else if groups?.ready.isEmpty == false {
+                Button("Update All", action: updater.askAboutAll)
+                    .buttonStyle(.look(.main, .sheet))
+                    .disabled(Connection.shared.isOffline)
+                    .help("See what would change, and then update everything that isn't held")
             }
-            .onAppear(perform: changes.checkForUpdatesIfDue)
+        } content: {
+            if let groups, let installed = changes.installed.contents {
+                VStack(alignment: .leading, spacing: 0) {
+                    note.padding(.trailing, Look.Space.trailing).padding(.bottom, 14)
+                    table(groups, installed)
+                }
+            } else if let problem = updates.readProblem ?? changes.installed.problem, !changes.installed.isRefreshing {
+                TroubleView(
+                    title: "Couldn't look for updates", trouble: problem, tryAgain: { changes.installed.startRefresh() })
+            } else {
+                WaitingView(title: "Looking for updates…")
+            }
+        }
+        .onAppear(perform: changes.checkForUpdatesIfDue)
     }
 
     private func check() {
@@ -30,177 +45,180 @@ struct UpdatesView: View {
         updates.check()
     }
 
-    @ViewBuilder private var content: some View {
-        if case .missing = homebrew.status {
-            // The banner above says where to get it.
-            ContentUnavailableView(
-                "Nothing to show without Homebrew",
-                systemImage: "mug",
-                description: Text("Once Homebrew is on this Mac, new versions of what you install with it appear here.")
-            )
-        } else if let items = updates.items, let installed = changes.installed.contents {
-            VStack(spacing: 0) {
-                header
-                Divider()
-                let sections = sections(items, installed)
-                if sections.isEmpty {
-                    nothingToUpdate.frame(maxHeight: .infinity)
-                } else {
-                    list(sections, installed)
-                }
-                note
+    private var checkButton: some View {
+        Button("Check Now", systemImage: "arrow.clockwise", action: check)
+            .disabled(!updates.canCheck)
+            .help("Get the newest list of versions from Homebrew")
+    }
+
+    // MARK: What there is
+
+    private struct Groups {
+        var failed: [UpdateResult] = []
+        var underWay: [CatalogItem] = []
+        var ready: [CatalogItem] = []
+        var done: [CatalogItem] = []
+        var held: [CatalogItem] = []
+        var unapproved: [CatalogItem] = []
+        var workingCount = 0
+
+        var isUpToDate: Bool { failed.isEmpty && underWay.isEmpty && ready.isEmpty && done.isEmpty }
+    }
+
+    private var groups: Groups? {
+        guard let items = updates.items, let installed = changes.installed.contents else { return nil }
+        var groups = Groups()
+        groups.failed = updater.failures.filter { changes.activity(of: $0.id) == nil }
+        let failed = Set(groups.failed.map(\.id))
+        var working: [CatalogItem] = [], waiting: [CatalogItem] = []
+        for item in items where !failed.contains(item.id) {
+            switch changes.activity(of: item.id) {
+            case .waiting: waiting.append(item.item)
+            case .some: working.append(item.item)
+            case nil where item.isHeld: groups.held.append(item.item)
+            case nil: groups.ready.append(item.item)
             }
-        } else if let problem = updates.readProblem, !changes.installed.isRefreshing {
-            unavailable(problem)
-        } else if let problem = changes.installed.problem, !changes.installed.isRefreshing {
-            unavailable(problem)
-        } else if case .notWorking = homebrew.status {
-            ContentUnavailableView(
-                "Couldn't look for updates",
-                systemImage: "exclamationmark.triangle",
-                description: Text("Homebrew isn't responding.")
-            )
+        }
+        // What closes a serious hole goes first.
+        let urgent = Set(changes.security.report?.problems.filter { $0.worst >= .high }.map(\.id) ?? [])
+        groups.ready = groups.ready.filter { urgent.contains($0.id) } + groups.ready.filter { !urgent.contains($0.id) }
+        groups.underWay = working + waiting
+        groups.workingCount = working.count
+        let listed = Set(items.map(\.id)).union(failed)
+        // Something even newer may have turned up since: then it is in the list above.
+        groups.done = updater.results.filter { $0.isUpdated && !listed.contains($0.id) }.map(\.item)
+        // Homebrew says nothing about these, which would look as if they are up to date. Just after an approval
+        // was withdrawn, something can still be in both.
+        groups.unapproved = installed.unapproved
+            .filter { !listed.contains($0.id) && updater.result(of: $0.id) == nil }.map(\.item)
+        return groups
+    }
+
+    private func subtitle(_ groups: Groups?) -> String {
+        let checked = updates.isChecking ? "Checking for updates…"
+            : updates.lastChecked.map { "Last checked \($0.inWords)" } ?? "Not checked by Brewski yet"
+        guard let groups else { return checked }
+        func count(_ number: Int, _ words: String) -> String? { number > 0 ? "\(number.formatted()) \(words)" : nil }
+        let ready = count(groups.ready.count, "ready")
+        let state = if !groups.underWay.isEmpty {
+            [
+                updater.progress?.isStopping == true ? "Stopping…" : count(groups.workingCount, "updating now"),
+                count(groups.underWay.count - groups.workingCount, "waiting"), ready,
+            ].compactMap(\.self).joined(separator: ", ")
+        } else if let progress = updater.progress {
+            [progress.text, progress.isOver ? ready : nil].compactMap(\.self).joined(separator: ", ")
         } else {
-            ProgressView("Looking for updates…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ready ?? "Nothing to update"
         }
-    }
-
-    private func unavailable(_ problem: Trouble) -> some View {
-        TroubleView(title: "Couldn't look for updates", trouble: problem, tryAgain: { changes.installed.startRefresh() })
-    }
-
-    // MARK: Above the list
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    if updater.progress?.isOver == false { ProgressView().controlSize(.small) }
-                    Text(headline).font(.headline)
-                }
-                .frame(height: 20)
-                HStack(spacing: 6) {
-                    if updates.isChecking { ProgressView().controlSize(.mini) }
-                    Text(updates.isChecking ? "Checking for updates…" : lastChecked)
-                }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(height: 18)
-                Toggle("Include all apps that update themselves", isOn: Binding(
-                    get: { updates.includesSelfUpdating }, set: { updates.includesSelfUpdating = $0 }))
-                    .toggleStyle(.checkbox)
-                    .help(selfUpdatingHelp)
-                    .accessibilityHint(selfUpdatingHelp)
-                    .disabled(updater.progress?.isOver == false)
-                    .padding(.top, 4)
-            }
-            Spacer()
-            if updater.progress?.isOver == false {
-                Button("Stop", action: updater.stop)
-                    .disabled(updater.progress?.isStopping == true)
-                    .help("Stop this update, and don't start the ones that wait")
-            } else {
-                Button("Update All", action: updater.askAboutAll)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(updater.available.isEmpty)
-                    .help("See what would change, and then update everything that isn't held")
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-    }
-
-    private let selfUpdatingHelp = "Homebrew already lists the ones it can see are out of date. "
-        + "The others have probably updated themselves already."
-
-    private var headline: String {
-        if let progress = updater.progress { return progress.text }
-        return switch updates.count {
-        case 0: "No updates"
-        case 1: "1 update"
-        case let count: "\(count.formatted()) updates"
-        }
-    }
-
-    private var lastChecked: String {
-        updates.lastChecked.map { "Last checked \($0.inWords)" } ?? "Not checked by Brewski yet"
-    }
-
-    private var nothingToUpdate: some View {
-        Group {
-            if updates.lastChecked == nil {
-                ContentUnavailableView {
-                    Label("No updates found yet", systemImage: "arrow.triangle.2.circlepath")
-                } description: {
-                    Text("Check for updates to get the newest list of versions.")
-                } actions: {
-                    Button("Check for Updates", action: check).disabled(!updates.canCheck)
-                }
-            } else {
-                ContentUnavailableView(
-                    "Everything is up to date",
-                    systemImage: "checkmark.circle",
-                    description: Text("New versions of what you installed appear here.")
-                )
-            }
-        }
+        return "\(state) · \(checked)"
     }
 
     // MARK: The list
 
-    private func sections(_ items: [OutdatedItem], _ installed: InstalledContents) -> [CatalogTable.Section] {
-        let failures = updater.failures
-        let failed = Set(failures.map(\.id))
-        let here = items.filter { !failed.contains($0.id) }
-        // Just after an approval was withdrawn, something can still be in both.
-        let unapproved = installed.unapproved.filter { item in
-            !failed.contains(item.id) && updater.result(of: item.id) == nil && !items.contains { $0.id == item.id }
-        }
-        return [
-            CatalogTable.Section(title: "Didn't work", items: failures.map(\.item)),
-            CatalogTable.Section(title: "Updates", items: here.filter { !$0.isHeld }.map(\.item)),
-            CatalogTable.Section(title: "Held at their version", items: here.filter(\.isHeld).map(\.item)),
-            // Homebrew says nothing about these, which would look as if they are up to date.
-            CatalogTable.Section(title: "Not checked: source isn't approved", items: unapproved.map(\.item)),
-            CatalogTable.Section(
-                title: "Just updated",
-                // Something even newer has turned up since: then it is in the list above.
-                items: updater.results.filter { result in result.isUpdated && !items.contains { $0.id == result.id } }.map(\.item)
-            ),
-        ].filter { !$0.items.isEmpty }
+    private func table(_ groups: Groups, _ installed: InstalledContents) -> some View {
+        let sections = sections(groups, installed)
+        return CatalogTable(
+            sections: sections,
+            lookAlikes: catalog.lookAlikes.union(installed.lookAlikes),
+            installed: installed,
+            purpose: .updates,
+            changes: changes,
+            selection: list.selection,
+            takesFocus: list.takesFocus,
+            label: "Updates",
+            open: list.open
+        )
+        .listInPage()
+        .chosenItem(list.chosen(in: sections))
     }
 
-    private func list(_ sections: [CatalogTable.Section], _ installed: InstalledContents) -> some View {
-        let selected = selection.flatMap { id in sections.lazy.flatMap(\.items).first { $0.id == id } }
-        let lookAlikes = catalog.lookAlikes.union(installed.lookAlikes)
-        return HSplitView {
-            CatalogTable(
-                sections: sections,
-                lookAlikes: lookAlikes,
-                installed: installed,
-                purpose: .updates,
-                changes: changes,
-                place: .stays,
-                selection: $selection
-            )
-            .frame(minWidth: 280, idealWidth: 360, maxWidth: 480, maxHeight: .infinity)
-            ItemDetailView(
-                item: selected.map { catalog.item($0.id) ?? $0 },
-                showsToken: selected.map { $0.token.contains("/") || lookAlikes.contains($0.id) } ?? false,
-                installed: selected.flatMap { installed.item($0.id) },
-                changes: changes
-            )
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-            .layoutPriority(1)
+    private func sections(_ groups: Groups, _ installed: InstalledContents) -> [CatalogTable.Section] {
+        func section(_ title: String, _ items: [CatalogItem], _ note: String? = nil) -> CatalogTable.Section {
+            .init(title: title, note: [items.count.formatted(), note].compactMap(\.self).joined(separator: " · "), items: items)
         }
-        // The details belong to a row, so they close when it is gone.
-        .onChange(of: selected == nil) { _, isGone in
-            if isGone { selection = nil }
+        var sections: [CatalogTable.Section] = []
+        if groups.isUpToDate { sections.append(.init(blocks: [upToDate(groups)])) }
+        sections += [
+            .init(title: "Didn't work", note: groups.failed.count.formatted(), blocks: groups.failed.map(failure)),
+            section("Under way", groups.underWay),
+            section("Ready", groups.ready),
+            section("Just updated", groups.done),
+            section("Held at their version", groups.held, "updates leave these alone"),
+            section("Not checked", groups.unapproved, "their source isn't approved"),
+        ].filter { !$0.items.isEmpty || !$0.blocks.isEmpty }
+        if let text = installed.selfUpdatingText(areIncluded: updates.includesSelfUpdating) {
+            sections.append(.init(blocks: [selfUpdating(text)]))
+        }
+        return sections
+    }
+
+    private func upToDate(_ groups: Groups) -> TableBlock {
+        TableBlock("up to date") {
+            if let date = updates.lastChecked {
+                StateCard(
+                    tone: .good, symbol: "checkmark",
+                    title: groups.unapproved.isEmpty ? "Everything is up to date" : "Everything that was checked is up to date",
+                    message: "Brewski asked Homebrew \(date.inWords). Nothing newer is waiting."
+                ) { checkButton }
+            } else {
+                StateCard(
+                    tone: .unknown, symbol: "arrow.triangle.2.circlepath", title: "No updates found yet",
+                    message: "Check for updates to get the newest list of versions."
+                ) { checkButton.buttonStyle(.look(.main, .sheet)) }
+            }
         }
     }
 
-    // MARK: Below the list
+    private func failure(_ result: UpdateResult) -> TableBlock {
+        TableBlock("failed \(result.item.kind) \(result.item.token)") {
+            let version = updates.item(result.id)?.versionText ?? result.versionText
+            ItemCard(
+                item: result.item, line: result.item.kind.title, version: version, isBad: true, open: list.open
+            ) {
+                StatusLabel(title: "Didn't work", symbol: "exclamationmark.octagon", tone: .bad)
+            } message: {
+                Text(result.report.message).fontWeight(.semibold)
+                if let advice = result.report.advice { Text(advice).foregroundStyle(Look.secondText) }
+            } buttons: {
+                RemedyButton(remedy: result.report.remedy)
+                WordsButton(title: "Update \(result.item.displayName)", report: result.report, words: result.words)
+                if updater.state(of: result.id) == .available {
+                    UpdateButton(item: result.item, updater: updater, isAgain: true)
+                        .buttonStyle(.look(.main, .sheet))
+                        .disabled(Connection.shared.isOffline)
+                }
+            }
+            .padding(.bottom, 10)
+        }
+    }
+
+    private func selfUpdating(_ text: String) -> TableBlock {
+        TableBlock("self-updating") {
+            Toggle(isOn: Binding(get: { updates.includesSelfUpdating }, set: { updates.includesSelfUpdating = $0 })) {
+                HStack(spacing: 14) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Look.secondText)
+                        .frame(width: 36, height: 36)
+                        .background(Look.strongFill, in: .circle)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Include apps that update themselves").look(.sectionTitle)
+                        Text(text).look(.description).foregroundStyle(Look.secondText).lineSpacing(2)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .toggleStyle(.look)
+            .disabled(updater.progress?.isOver == false)
+            .card(padding: 14)
+            .padding(.top, 22)
+            .padding(.bottom, 20)
+        }
+    }
+
+    // MARK: When something is wrong
 
     @ViewBuilder private var note: some View {
         if let problem = updates.checkProblem {

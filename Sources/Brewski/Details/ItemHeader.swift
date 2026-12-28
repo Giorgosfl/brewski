@@ -6,12 +6,10 @@ import SwiftUI
 struct ItemHeader: View {
     enum Size {
         case large, medium
-        /// For next to a list, not underneath the sidebar.
-        case small
 
-        var icon: CGFloat { [.large: 128, .medium: 92, .small: 60][self]! }
-        var button: LookButton.Size { self == .large ? .header : self == .medium ? .sheet : .row }
-        var titleScale: CGFloat { [.large: 1, .medium: 0.7, .small: 0.46][self]! }
+        var icon: CGFloat { self == .large ? 128 : 92 }
+        var button: LookButton.Size { self == .large ? .header : .sheet }
+        var titleScale: CGFloat { self == .large ? 1 : 0.7 }
     }
 
     let item: CatalogItem
@@ -22,37 +20,36 @@ struct ItemHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: size == .large ? 18 : 12) {
-            HStack(spacing: size == .large ? 26 : size == .medium ? 20 : 14) {
+            HStack(spacing: size == .large ? 26 : 20) {
                 ItemIcon(item, size: size.icon, isOnHeader: true)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.displayName)
                         .font(.system(
                             size: fontSize, weight: isTool ? .bold : .heavy, design: isTool ? .monospaced : .default))
                         .tracking(fontSize * (isTool ? -0.045 : -0.035))
-                        .lineLimit(size == .small ? 3 : 2)
+                        .lineLimit(2)
                         .minimumScaleFactor(0.6)
                         .textSelection(.enabled)
                         .accessibilityAddTraits(.isHeader)
                     if let summary = item.summary?.trimmedOrNil {
                         Text(summary)
-                            .font(.system(size: size == .large ? 17 : size == .medium ? 14.5 : 13.5))
+                            .font(.system(size: size == .large ? 17 : 14.5))
                             .lineLimit(3)
                             .textSelection(.enabled)
                             .padding(.top, size == .large ? 5 : 3)
                     }
-                    if size != .small { chips.padding(.top, size == .large ? 12 : 8) }
+                    chips.padding(.top, size == .large ? 12 : 8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: size == .large ? 136 : size.icon)
-            if size == .small { chips }
             ItemActions(item: item, showsToken: showsToken, changes: changes, size: size)
         }
         .foregroundStyle(.white)
-        .padding(.leading, size == .small ? 16 : Look.Space.content + 16)
-        .padding(.trailing, size == .small ? 16 : Look.Space.trailing)
-        .padding(.top, size == .large ? 78 : size == .medium ? 58 : 16)
-        .padding(.bottom, size == .small ? 16 : 20)
+        .padding(.leading, Look.Space.content + 16)
+        .padding(.trailing, Look.Space.trailing)
+        .padding(.top, size == .large ? 78 : 58)
+        .padding(.bottom, 20)
         .fixedSize(horizontal: false, vertical: true)
         .background { HeaderBackground(color: item.isDisabled ? nil : NameColor(for: item.token)) }
     }
@@ -66,6 +63,7 @@ struct ItemHeader: View {
         Flow(spacing: 6) {
             HeaderChip(symbol: item.kind.symbol) { Text(item.kind.title) }
             if installed != nil { HeaderChip(symbol: "checkmark") { Text("On this Mac") } }
+            if installed?.isExtra == true { HeaderChip { Text("Came along as an extra") } }
             if installed?.isHeld == true { HeaderChip(symbol: "pin") { Text("Held") } }
             if item.isDisabled {
                 HeaderChip(symbol: "minus.circle") { Text("Unavailable") }
@@ -134,7 +132,7 @@ private struct ItemActions: View {
                 Text(activity.title)
             }
             .font(.system(size: size == .large ? 14.5 : 13, weight: .semibold))
-            .frame(minHeight: size == .large ? 40 : size == .medium ? 34 : 30)
+            .frame(minHeight: size == .large ? 40 : 34)
             .padding(.trailing, 8)
             .accessibilityElement()
             .accessibilityLabel(activity.title)

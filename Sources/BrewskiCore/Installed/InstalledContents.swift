@@ -11,6 +11,8 @@ public struct InstalledContents: Hashable, Sendable {
 
     private let positions: [CatalogItem.ID: Int]
     private let positionsByName: [CatalogItem.ID: Int]
+    /// What needs something, looked up from the other side.
+    private let direct: [CatalogItem.ID: [CatalogItem.ID]]
 
     public init(_ unsorted: [InstalledItem]) {
         var positions: [CatalogItem.ID: Int] = [:]
@@ -35,6 +37,30 @@ public struct InstalledContents: Hashable, Sendable {
         chosen = items.filter { !$0.isExtra }.map(\.item)
         extras = items.filter(\.isExtra).map(\.item)
         lookAlikes = CatalogItem.lookAlikes(in: items.map(\.item))
+
+        var direct: [CatalogItem.ID: [CatalogItem.ID]] = [:]
+        for item in items {
+            for need in item.needs {
+                // Homebrew can use an old name here, or leave out the source.
+                guard let position = byName[need], items[position].id != item.id else { continue }
+                direct[items[position].id, default: []].append(item.id)
+            }
+        }
+        self.direct = direct
+    }
+
+    /// Installed things that don't work without this one, the ones someone chose first. Also through
+    /// others: an app may need a tool only because something it uses does.
+    public func dependents(of id: CatalogItem.ID) -> [CatalogItem] {
+        var found: Set<CatalogItem.ID> = [id]
+        var next = [id]
+        while let current = next.popLast() {
+            for dependent in direct[current] ?? [] where found.insert(dependent).inserted { next.append(dependent) }
+        }
+        found.remove(id)
+        guard !found.isEmpty else { return [] }
+        let items = found.compactMap { positions[$0] }.sorted().map { self.items[$0] }
+        return (items.filter { !$0.isExtra } + items.filter(\.isExtra)).map(\.item)
     }
 
     /// Things that Homebrew leaves alone until their source is approved, by name.

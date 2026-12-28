@@ -7,15 +7,19 @@ struct HomebrewStatusView: View {
 
     var body: some View {
         content
-            .font(.callout)
-            .foregroundStyle(.secondary)
+            .look(.description)
+            .foregroundStyle(Look.secondText)
+            .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
     }
 
     @ViewBuilder private var content: some View {
         if let help = HomebrewHelp(homebrew) {
-            Label(help.label, systemImage: "exclamationmark.triangle").help(help.found)
+            Label(help.label, systemImage: "exclamationmark.triangle")
+                .fontWeight(.semibold)
+                .foregroundStyle(Look.warning)
+                .help(help.found)
         } else if let installation = homebrew.status?.installation {
             Label(installation.shortVersion.map { "Homebrew \($0)" } ?? "Homebrew", systemImage: "mug")
                 .help("Version \(installation.version), found at \(installation.executable.path)")

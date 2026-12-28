@@ -1,146 +1,98 @@
 import BrewskiCore
 import SwiftUI
 
-/// Everything Homebrew has installed on this Mac, with the same details page as Browse.
+/// Everything Homebrew has installed on this Mac. A row leads to the page of the item.
 struct InstalledView: View {
     let changes: Changes
     let catalog: CatalogStore
-    let homebrew: HomebrewModel
+    let list: SectionList
 
     @AppStorage("showsExtras") private var showsExtras = false
-    @ViewState private var selection: CatalogItem.ID?
 
     private var installed: InstalledStore { changes.installed }
 
     var body: some View {
-        content
-            .toolbar {
-                ToolbarItem {
-                    // Always enabled: pressing it while it is already looking does no harm.
-                    Button("Refresh", systemImage: "arrow.clockwise") { installed.startRefresh() }
-                        .keyboardShortcut("r")
-                        .help("Look again at what is installed")
+        SectionPage(title: "Installed", subtitle: subtitle) {
+            if let contents = installed.contents {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let problem = installed.problem {
+                        TroubleNote(
+                            consequence: "Couldn't check what is installed just now. This list may be out of date.",
+                            title: "Check what is installed", trouble: problem, isBusy: installed.isRefreshing,
+                            tryAgain: { installed.startRefresh() })
+                            .padding(.trailing, Look.Space.trailing)
+                            .padding(.bottom, 14)
+                    }
+                    self.contents(contents)
                 }
-            }
-    }
-
-    @ViewBuilder private var content: some View {
-        if case .missing = homebrew.status {
-            // The banner above says where to get it.
-            ContentUnavailableView(
-                "Nothing to show without Homebrew",
-                systemImage: "mug",
-                description: Text("Once Homebrew is on this Mac, what you install with it appears here.")
-            )
-        } else if let contents = installed.contents {
-            if contents.isEmpty {
-                VStack(spacing: 0) {
-                    ContentUnavailableView(
-                        "Nothing installed yet",
-                        systemImage: "shippingbox",
-                        description: Text("Apps and command-line tools you install with Homebrew appear here.")
-                    )
-                    .frame(maxHeight: .infinity)
-                    problemNote
-                }
+            } else if let problem = installed.problem, !installed.isRefreshing {
+                TroubleView(
+                    title: "Couldn't check what is installed", consequence: "What you have installed is still there.",
+                    trouble: problem, tryAgain: { installed.startRefresh() })
             } else {
-                list(of: contents)
+                WaitingView(title: "Looking at what is installed…")
             }
-        } else if let problem = installed.problem, !installed.isRefreshing {
-            TroubleView(
-                title: "Couldn't check what is installed", consequence: "What you have installed is still there.",
-                trouble: problem, tryAgain: { installed.startRefresh() })
-        } else if case .notWorking = homebrew.status {
-            ContentUnavailableView(
-                "Couldn't check what is installed",
-                systemImage: "exclamationmark.triangle",
-                description: Text("Homebrew isn't responding. What you have installed is still there.")
-            )
-        } else {
-            ProgressView("Looking at what is installed…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func list(of contents: InstalledContents) -> some View {
-        let selected = selection.flatMap(contents.item).flatMap { showsExtras || !$0.isExtra ? $0 : nil }
-        return HSplitView {
-            VStack(spacing: 0) {
-                if !contents.extras.isEmpty {
-                    extrasSwitch(count: contents.extras.count)
-                    Divider()
-                }
-                if contents.chosen.isEmpty, !showsExtras {
-                    ContentUnavailableView(
-                        "Only extras are installed",
-                        systemImage: "shippingbox",
-                        description: Text("Turn on “Show extras” to see them.")
-                    )
-                    .frame(maxHeight: .infinity)
-                } else {
-                    CatalogTable(
-                        sections: sections(of: contents),
-                        lookAlikes: catalog.lookAlikes.union(contents.lookAlikes),
-                        installed: contents,
-                        purpose: .installed,
-                        changes: changes,
-                        place: .stays,
-                        selection: $selection
-                    )
-                }
-                problemNote
+    private var subtitle: String {
+        guard let contents = installed.contents else { return "What Homebrew has put on this Mac" }
+        let extras = contents.extras.count
+        return [
+            contents.isEmpty ? "What Homebrew has put on this Mac" : "\(contents.chosen.count.formatted()) chosen by you",
+            extras == 0 ? nil : "\(extras.formatted()) \(extras == 1 ? "extra" : "extras") \(showsExtras ? "shown" : "hidden")",
+            installed.isRefreshing ? "Looking again…" : nil,
+        ].compactMap(\.self).joined(separator: " · ")
+    }
+
+    @ViewBuilder private func contents(_ contents: InstalledContents) -> some View {
+        if contents.isEmpty {
+            EmptyState(
+                symbol: "shippingbox", title: "Nothing installed yet",
+                message: "Apps and command-line tools you install with Homebrew appear here.")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if contents.chosen.isEmpty, !showsExtras {
+            EmptyState(
+                symbol: "shippingbox", title: "Only extras are installed",
+                message: "They came along with something, but you didn't choose any of them."
+            ) {
+                Button("Show Extras") { showsExtras = true }.buttonStyle(.look(.main, .sheet))
             }
-            .frame(minWidth: 280, idealWidth: 360, maxWidth: 480, maxHeight: .infinity)
-            ItemDetailView(
-                // The catalog is the same as in Browse. Not everything is in there.
-                item: selected.map { catalog.item($0.id) ?? $0.item },
-                showsToken: selected.map { showsToken($0, in: contents) } ?? false,
-                installed: selected,
-                changes: changes
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            let sections = sections(of: contents)
+            CatalogTable(
+                sections: sections,
+                lookAlikes: catalog.lookAlikes.union(contents.lookAlikes),
+                installed: contents,
+                purpose: .installed,
+                changes: changes,
+                selection: list.selection,
+                takesFocus: list.takesFocus,
+                label: "Installed",
+                open: list.open
             )
-            .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-            .layoutPriority(1)
-        }
-        // The details belong to a row, so they close when it is gone or hidden.
-        .onChange(of: selected == nil) { _, isGone in
-            if isGone { selection = nil }
+            .listInPage()
+            .chosenItem(list.chosen(in: sections))
         }
     }
 
     private func sections(of contents: InstalledContents) -> [CatalogTable.Section] {
-        let chosen = CatalogTable.Section(title: "Chosen by you", items: contents.chosen)
-        let extras = CatalogTable.Section(title: "Extras that came along", items: contents.extras)
-        return [chosen, showsExtras ? extras : nil].compactMap(\.self).filter { !$0.items.isEmpty }
+        CatalogItem.Kind.allCases.map { kind in
+            let items = contents.chosen.filter { $0.kind == kind }
+            let waiting = items.filter(hasSomethingWaiting)
+            let isSplit = !waiting.isEmpty && waiting.count < items.count
+            return .init(
+                title: kind == .app ? "Apps" : "Command-line tools",
+                note: items.count.formatted() + (isSplit ? " · those with something waiting come first" : ""),
+                items: isSplit ? waiting + items.filter { !hasSomethingWaiting($0) } : items)
+        }.filter { !$0.items.isEmpty } + (showsExtras && !contents.extras.isEmpty ? [.init(
+            title: "Extras",
+            note: "\(contents.extras.count.formatted()) · they came along because something you chose needs them",
+            items: contents.extras)] : [])
     }
 
-    private func showsToken(_ item: InstalledItem, in contents: InstalledContents) -> Bool {
-        // From an unofficial source: the full name says which.
-        item.id.token.contains("/") || catalog.lookAlikes.contains(item.id) || contents.lookAlikes.contains(item.id)
-    }
-
-    private func extrasSwitch(count: Int) -> some View {
-        HStack {
-            Toggle("Show extras (\(count.formatted()))", isOn: $showsExtras)
-                .toggleStyle(.checkbox)
-                .help("Things that came along because something you chose needs them")
-                .accessibilityHint("Things that came along because something you chose needs them")
-            Spacer()
-            if installed.isRefreshing {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel("Looking again at what is installed")
-            }
-        }
-        .frame(height: 20)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-    }
-
-    @ViewBuilder private var problemNote: some View {
-        if let problem = installed.problem {
-            TroubleNote(
-                consequence: "Couldn't check what is installed just now. This list may be out of date.",
-                title: "Check what is installed", trouble: problem, isBusy: installed.isRefreshing, tryAgain: { installed.startRefresh() })
-        }
+    private func hasSomethingWaiting(_ item: CatalogItem) -> Bool {
+        changes.updates.item(item.id) != nil || changes.phasingOut.report?.entry(item.id) != nil
     }
 }

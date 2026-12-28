@@ -122,7 +122,7 @@ extension ChangePart {
     }
 }
 
-/// One line of a `PartList`, and of a `RowTable`.
+/// One line of a `PartList`.
 struct PartRow: View {
     let row: PartList.Row
 

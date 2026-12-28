@@ -15,7 +15,9 @@ final class Navigation {
     private(set) var searchRequests = 0
 
     /// Where an item was opened from, to go back to.
-    @ObservationIgnored private var origin: AppSection?
+    private var origin: AppSection?
+    /// Whether someone just came back to this section with Back. The keyboard then goes on in its list.
+    private(set) var hasReturned = false
 
     init() {
         let search = SearchModel()
@@ -25,8 +27,16 @@ final class Navigation {
 
     /// Browse goes back to its opening page if it is there already, as people expect of a second click.
     func show(_ section: AppSection) {
-        if section == .browse, self.section == .browse { browse.goHome() }
+        let isElsewhere = browse.isFromElsewhere
+        browse.leaveElsewhere()
+        if section == .browse, self.section == .browse, !isElsewhere { browse.goHome() }
+        hasReturned = false
         self.section = section
+    }
+
+    /// Where someone thinks they are: on the page of something they opened in Installed, that is still Installed.
+    var shownSection: AppSection {
+        if section == .browse, browse.isFromElsewhere, let origin { origin } else { section }
     }
 
     func open(_ id: CatalogItem.ID) {
@@ -39,7 +49,9 @@ final class Navigation {
 
     func goBack() {
         guard canGoBack else { return }
-        if browse.goBack(), let origin { section = origin }
+        guard browse.goBack(), let origin else { return }
+        hasReturned = true
+        section = origin
     }
 
     func startSearching() {
@@ -56,11 +68,12 @@ final class Navigation {
 /// `nil` outside the window's own views, such as in a question or in the row of a table.
 struct OpenPage {
     let catalog: CatalogStore
+    let installed: InstalledStore
     let navigation: Navigation
 
-    /// Does nothing for what isn't in the catalog, because there is no page for that.
+    /// Does nothing for what is neither in the catalog nor installed, because there is no page for that.
     func callAsFunction(_ id: CatalogItem.ID) {
-        guard catalog.item(id) != nil else { return }
+        guard catalog.item(id) != nil || installed.item(id) != nil else { return }
         navigation.open(id)
     }
 }

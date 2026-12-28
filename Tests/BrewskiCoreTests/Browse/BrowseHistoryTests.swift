@@ -80,6 +80,15 @@ import Testing
         #expect(history.page == .list)
     }
 
+    @Test func choosingBrowseItselfForgetsTheSectionItCameFrom() {
+        history.openList()
+        history.open(git, isFromElsewhere: true)
+        #expect(history.isFromElsewhere)
+        history.leaveElsewhere()
+        #expect(!history.isFromElsewhere)
+        #expect(history.page == .list)
+    }
+
     @Test func homeForgetsEverything() async {
         history.openList()
         await type("git")

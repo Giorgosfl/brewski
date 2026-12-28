@@ -24,12 +24,9 @@ extension PhasingOutReport {
     public var headline: String {
         let count = unavailable.count + phasingOut.count
         guard count > 0 else {
-            return unclear.isEmpty ? "Nothing installed is being phased out" : "Nothing found that is being phased out"
+            return unclear.isEmpty ? "Nothing is on its way out" : "Nothing found that is on its way out"
         }
-        let subject = count == 1 ? "1 thing you have installed is" : "\(count.formatted()) things you have installed are"
-        if phasingOut.isEmpty { return "\(subject) no longer available from Homebrew" }
-        if unavailable.isEmpty { return "\(subject) being phased out" }
-        return "\(subject) unavailable or being phased out"
+        return count == 1 ? "1 thing is on its way out" : "\(count.formatted()) things are on their way out"
     }
 
     /// `nil` when everything could be looked up.

@@ -24,6 +24,10 @@ struct ItemFacts: View {
                 if let installed, installed.isHeld, installed.updatesItself {
                     remark("It updates itself, so it may still update on its own.")
                 }
+                if let reason = changes.security.report?.reason(of: item.id), reason != .app {
+                    remark("The security check didn't cover this one, which isn't the same as safe. \(reason.explanation)"
+                        + (reason.isSolvedByScan ? " Check again in Health to look it up." : ""))
+                }
             }
             if let installed { whereItIs(installed) }
             if let source = installed?.source, !source.needsApproval {
@@ -50,7 +54,7 @@ struct ItemFacts: View {
     // MARK: Warnings
 
     @ViewBuilder private var warnings: some View {
-        if installed != nil { SecurityBanner(id: item.id, security: changes.security) }
+        if let installed { SecurityBanner(installed: installed, changes: changes) }
         if let source = installed?.source, source.needsApproval {
             NoteBox(tone: .warning, symbol: "hand.raised") {
                 SourceArea(source: source, approver: changes.approver).buttonStyle(.look())
@@ -67,6 +71,18 @@ struct ItemFacts: View {
             }
         }
         ItemNotice(item: item, changes: changes, showsButton: !hasReplacement)
+        // Of something someone chose it is no surprise that they can uninstall it.
+        if installed?.isExtra == true, let contents = changes.installed.contents, let text = contents.breaksText(item.id) {
+            let count = contents.dependents(of: item.id).count
+            NoteBox(tone: .warning, symbol: "exclamationmark.triangle") {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("\(count.formatted()) \(count == 1 ? "thing" : "things") on this Mac \(count == 1 ? "needs" : "need") \(item.displayName)").bold()
+                    Text("\(text) If you choose Uninstall, Brewski asks first and shows what would stop working.")
+                        .foregroundStyle(Look.secondText)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        }
     }
 
     // MARK: Details
@@ -92,13 +108,20 @@ struct ItemFacts: View {
                     }
                 }
             }
-            DetailLine("Installed", installed.isExtra ? "Came along, something else needs it" : "Chosen by you")
+            DetailLine("Installed", installed.isExtra ? "As an extra, not chosen by you" : "Chosen by you")
+            if let check = securityCheck { DetailLine("Security check", check) }
         } else if !item.isDisabled {
             DetailLine("Updates", item.updatesItself ? "By itself, once installed" : "With Brewski")
         }
         if let homepage = item.webPage {
             DetailLine(title: "Homepage") { HomepageLink(url: homepage) }
         }
+    }
+
+    /// Not that all is well, but why nobody can say. What was found is in a warning above.
+    private var securityCheck: String? {
+        guard let reason = changes.security.report?.reason(of: item.id) else { return nil }
+        return reason == .app ? "Not checked, only tools can be" : "Not checked"
     }
 
     private func howItUpdates(_ installed: InstalledItem) -> String {

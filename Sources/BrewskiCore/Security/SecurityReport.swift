@@ -38,6 +38,9 @@ public struct SecurityReport: Sendable {
     public let uncheckedTools: [CatalogItem]
     /// All of them, by name.
     public let uncheckedApps: [CatalogItem]
+    /// Command-line tools that were checked, and nothing was found for. By name. If Homebrew left some out
+    /// without saying which, those are in here too: see `unaccountedCount`.
+    public let withoutProblems: [CatalogItem]
     /// How many command-line tools were checked and haven't changed since.
     public let checkedCount: Int
     /// How many Homebrew left out without saying which. They aren't in any of the lists.
@@ -52,6 +55,7 @@ public struct SecurityReport: Sendable {
         var apps: [CatalogItem] = []
         var reasons: [CatalogItem.ID: Reason] = [:]
         var checked = 0
+        var fine: [CatalogItem] = []
         for item in installed.items {
             let reason = Self.reason(item, scan)
             if let reason {
@@ -61,7 +65,10 @@ public struct SecurityReport: Sendable {
                 checked += 1
             }
             guard reason == nil || reason == .aboutNewest, let found = scan.vulnerabilities[item.id.token], !found.isEmpty
-            else { continue }
+            else {
+                if reason == nil { fine.append(item.item) }
+                continue
+            }
             problems.append(Problem(
                 installed: item,
                 vulnerabilities: found.sorted { ($1.severity, $0.id) < ($0.severity, $1.id) },
@@ -78,6 +85,7 @@ public struct SecurityReport: Sendable {
 
         date = scan.date
         self.problems = problems
+        withoutProblems = fine
         uncheckedTools = tools
         uncheckedApps = apps
         self.reasons = reasons

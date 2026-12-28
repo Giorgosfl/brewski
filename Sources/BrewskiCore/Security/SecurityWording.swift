@@ -145,8 +145,13 @@ extension SecurityReport {
         switch (problems.count, checkedCount) {
         case (0, 0): "Nothing that is installed now has been checked"
         case (0, _): "No known problems found in what was checked"
-        case (1, _): "1 command-line tool has known problems"
-        case (let count, _): "\(count.formatted()) command-line tools have known problems"
+        case (1, _):
+            switch problems[0].worst {
+            case .critical: "1 critical problem"
+            case .high: "1 serious problem"
+            case .medium, .low, .unknown: "1 tool with a known problem"
+            }
+        case (let count, _): "\(count.formatted()) tools with known problems"
         }
     }
 

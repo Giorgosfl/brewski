@@ -146,6 +146,7 @@ import Testing
         let items = [Sample.item("a"), Sample.item("b", kind: .app)]
         let clean = SecurityReport(scan(try Sample.answer(checked: 1), items), InstalledContents(items))
         #expect(clean.headline == "No known problems found in what was checked")
+        #expect(clean.withoutProblems.map(\.token) == ["a"])
         #expect(clean.coverage == "1 command-line tool checked, 1 app not checked.")
         let reasons: [SecurityReport.Reason] = [
             .app, .skipped, .unapprovedSource, .unreadable, .other, .aboutNewest, .changedMeanwhile, .installedSince,

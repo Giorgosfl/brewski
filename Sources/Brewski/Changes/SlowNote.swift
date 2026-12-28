@@ -17,8 +17,9 @@ struct SlowNote: View {
         VStack(spacing: 0) {
             if isSlow {
                 Text("\(Self.text) \(advice)")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .look(.description)
+                    .foregroundStyle(Look.secondText)
+                    .lineSpacing(2)
                     .frame(maxWidth: 460, alignment: .leading)
                     .padding(padding)
             }

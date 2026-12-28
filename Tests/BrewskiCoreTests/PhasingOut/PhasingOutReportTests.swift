@@ -42,20 +42,20 @@ import Testing
         #expect(report.entry(id("a"))?.stage == .unavailable)
         #expect(report.entry(id("c"))?.stage == .phasingOut)
         #expect(report.entry(id("fine")) == nil)
-        #expect(report.headline == "4 things you have installed are unavailable or being phased out")
+        #expect(report.headline == "4 things are on their way out")
     }
 
     @Test func nothingFound() {
         let report = report([installed("fine")])
         #expect(report.isEmpty)
-        #expect(report.headline == "Nothing installed is being phased out")
+        #expect(report.headline == "Nothing is on its way out")
         #expect(report.unclearText == nil)
     }
 
     @Test func headlines() {
-        #expect(report([installed("a", disabled: true)]).headline == "1 thing you have installed is no longer available from Homebrew")
+        #expect(report([installed("a", disabled: true)]).headline == "1 thing is on its way out")
         #expect(report([installed("a", deprecated: true), installed("b", deprecated: true)]).headline
-            == "2 things you have installed are being phased out")
+            == "2 things are on their way out")
     }
 
     // MARK: Gone from the official list
@@ -74,7 +74,7 @@ import Testing
         let report = report([installed("lost", knowledge: gone)])
         #expect(report.isEmpty)
         #expect(report.unclear.map(\.token) == ["lost"])
-        #expect(report.headline == "Nothing found that is being phased out")
+        #expect(report.headline == "Nothing found that is on its way out")
     }
 
     @Test func withoutTheRightCatalogNothingIsCertain() {

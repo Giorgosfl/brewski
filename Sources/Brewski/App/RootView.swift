@@ -9,6 +9,9 @@ struct RootView: View {
     let navigation: Navigation
     let changes: Changes
 
+    /// What was chosen last in the list of a section, to find it back.
+    @ViewState private var selections: [AppSection: CatalogItem.ID] = [:]
+
     /// Where what isn't meant to run on underneath the sidebar starts.
     private let besideSidebar = Look.Space.sidebar + 2 * Look.Space.edge
 
@@ -24,15 +27,14 @@ struct RootView: View {
                 .padding(.leading, besideSidebar)
             }
             Sidebar(navigation: navigation, changes: changes, homebrew: homebrew)
-            if navigation.section == .browse { BrowseBar(navigation: navigation) }
+            TopBar(navigation: navigation, changes: changes, isUsable: isUsable)
         }
         .background(Look.background)
         // The window has a title bar without anything in it but the three buttons. Content goes up to
         // the edge.
         .ignoresSafeArea()
         .toolbar {
-            // Keeps the title bar equally high in every section, so the three buttons stay in place, and what
-            // a section adds on the right.
+            // Keeps the title bar high enough for the three buttons to be in place.
             if #available(macOS 26, *) {
                 ToolbarItem { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
                     .sharedBackgroundVisibility(.hidden)
@@ -43,7 +45,7 @@ struct RootView: View {
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .foregroundStyle(Look.text)
-        .environment(\.openPage, OpenPage(catalog: catalog, navigation: navigation))
+        .environment(\.openPage, openPage)
         .frame(minWidth: Look.smallestWindow.width, minHeight: Look.smallestWindow.height)
         .installQuestion(changes, lookAlikes: catalog.lookAlikes)
         .uninstallQuestion(changes, lookAlikes: lookAlikes)
@@ -79,38 +81,49 @@ struct RootView: View {
         if changes.installed.isTakingLong {
             NoteBar(
                 "Homebrew still hasn't said what is installed. Another Homebrew command may be running, or macOS may be "
-                    + "asking something in another window. You can wait, or try again.",
-                isBusy: false,
-                tryAgain: changes.installed.startOver)
-        }
-    }
-
-    @ViewBuilder private var sectionContent: some View {
-        switch navigation.section {
-        case .browse:
-            // Below, because the page itself goes up to the top edge.
-            HomebrewGate(homebrew: homebrew, changes: changes, section: .browse, bannerEdge: .bottom, bannerInset: besideSidebar) {
-                BrowseView(catalog: catalog, changes: changes, navigation: navigation)
+                    + "asking something in another window. You can wait, or try again."
+            ) {
+                Button("Try Again", action: changes.installed.startOver)
             }
-        case .installed:
-            section { InstalledView(changes: changes, catalog: catalog, homebrew: homebrew) }
-        case .updates:
-            section { UpdatesView(changes: changes, catalog: catalog, homebrew: homebrew) }
-        case .health:
-            section { HealthView(changes: changes, catalog: catalog, homebrew: homebrew) }
         }
     }
 
-    /// A section that doesn't know about the floating parts, and gets a place of its own beside them.
-    private func section(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(navigation.section.title)
-                .look(.pageTitle)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.leading, 20)
-                .frame(height: Look.Space.top - 4)
-            HomebrewGate(homebrew: homebrew, changes: changes, section: navigation.section) { content() }
+    private var openPage: OpenPage { OpenPage(catalog: catalog, installed: changes.installed, navigation: navigation) }
+
+    /// Browse doesn't need Homebrew. The others go on with what was read before it broke, but not when it
+    /// is gone altogether.
+    private var isUsable: Bool {
+        if navigation.section == .browse || HomebrewHelp(homebrew) == nil { return true }
+        return homebrew.status?.executable != nil && changes.installed.contents != nil
+    }
+
+    private var sectionContent: some View {
+        HomebrewGate(homebrew: homebrew, changes: changes, isUsable: isUsable, inset: besideSidebar) {
+            switch navigation.section {
+            case .browse: BrowseView(catalog: catalog, changes: changes, navigation: navigation)
+            case .installed: InstalledView(changes: changes, catalog: catalog, list: list(.installed))
+            case .updates: UpdatesView(changes: changes, catalog: catalog, list: list(.updates))
+            case .health: HealthView(changes: changes, catalog: catalog, homebrew: homebrew, list: list(.health))
+            }
         }
-        .padding(.leading, besideSidebar)
+    }
+
+    private func list(_ section: AppSection) -> SectionList {
+        SectionList(
+            selection: Binding { selections[section] } set: { selections[section] = $0 },
+            takesFocus: navigation.hasReturned, open: openPage.callAsFunction)
+    }
+}
+
+/// What the list of a section needs to lead to the page of an item, and to be the same after coming back.
+struct SectionList {
+    let selection: Binding<CatalogItem.ID?>
+    let takesFocus: Bool
+    let open: (CatalogItem.ID) -> Void
+
+    /// What the menu bar is about. Only a row that is in the list now: what was chosen is remembered longer.
+    func chosen(in sections: [CatalogTable.Section]) -> CatalogItem? {
+        guard let id = selection.wrappedValue else { return nil }
+        return sections.lazy.flatMap(\.items).first { $0.id == id }
     }
 }

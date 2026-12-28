@@ -16,7 +16,9 @@ struct BrowseView: View {
     private var history: BrowseHistory { navigation.browse }
 
     var body: some View {
-        let item: CatalogItem? = if case .item(let id) = history.page { catalog.item(id) } else { nil }
+        let wanted: CatalogItem.ID? = if case .item(let id) = history.page { id } else { nil }
+        // Something from an unofficial source is only known once it is installed.
+        let item = wanted.flatMap { catalog.item($0) ?? changes.installed.item($0)?.item }
         let opened = item?.id
         ZStack(alignment: .topLeading) {
             // Stays while an item is open, so it is where it was on the way back.
@@ -38,6 +40,10 @@ struct BrowseView: View {
             }
         }
         .animation(.easeOut(duration: reducesMotion ? 0.15 : 0.25), value: opened)
+        // It was uninstalled, and there is nothing left to say about it.
+        .onChange(of: wanted != nil && item == nil) { _, isGone in
+            if isGone, !catalog.items.isEmpty, changes.installed.contents != nil { navigation.goBack() }
+        }
         .chosenItem(item ?? selectedRow)
         // Runs again, cancelling the previous run, whenever the text, filter or catalog changes.
         .task(id: SearchModel.Input(text: search.text, filter: search.filter, revision: catalog.revision)) {

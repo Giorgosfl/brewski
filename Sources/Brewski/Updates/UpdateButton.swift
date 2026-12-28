@@ -23,54 +23,6 @@ struct UpdateButton: View {
     }
 }
 
-/// The part of the details page about updating. Takes no space when there is nothing to do.
-struct UpdateArea: View {
-    let item: CatalogItem
-    let showsToken: Bool
-    let changes: Changes
-
-    private var update: OutdatedItem? { changes.updates.item(item.id) }
-    private var failure: UpdateResult? { changes.updater.failures.first { $0.id == item.id } }
-
-    var body: some View {
-        if let failure {
-            Label {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("The last update didn't work").fontWeight(.medium)
-                    Text(failure.report.text)
-                        .textSelection(.enabled)
-                    HStack {
-                        RemedyButton(remedy: failure.report.remedy)
-                        TroubleDetailsButton(title: "Update \(item.displayName)", trouble: failure.trouble)
-                    }
-                    .controlSize(.small)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            }
-        }
-        if let update {
-            switch changes.updater.state(of: item.id) {
-            case .available:
-                HStack(spacing: 10) {
-                    UpdateButton(item: item, updater: changes.updater, showsToken: showsToken, isAgain: failure != nil)
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                    Text(update.versionText).foregroundStyle(.secondary).monospacedDigit()
-                }
-            case .held:
-                Text("There is a newer version, but it is held: \(update.versionText)")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            case .busy, .nothingNewer, .noHomebrew, .unknown:
-                // Something else on the page says what is going on.
-                EmptyView()
-            }
-        }
-    }
-}
-
 /// Holds an item at its version, or stops that. Can be undone, so it asks nothing.
 struct HoldButton: View {
     let installed: InstalledItem
