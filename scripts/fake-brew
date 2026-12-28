@@ -81,6 +81,31 @@
 #   too-old              a Homebrew that can't do this yet
 # Every scan is added to `scans`, if that file is there. While there is a file `vulns-hold`, it waits
 # with its answer already fixed.
+#
+# Cleaning up works there too. What can be removed is in `leftovers.txt`, one per line:
+#   <what> <files> <bytes> <path>
+# The path starts in the folder with `brew`. It is only listed while there is something at it, so make
+# those files as well. Only what is in that folder is ever removed. The first word is one of these:
+#   remove               an old version, a download or anything else, for example `Cellar/wget/1.0`
+#   link, folder         a link that leads nowhere, an empty folder
+#   prune                only the old files in a folder
+#   ruby                 a part of Homebrew itself, which is given without the folder it is in
+#   words                prints what comes after the bytes, whatever that is
+# `cache` stands for the folder with downloads. As with Homebrew, a file in `cache/downloads` that no
+# link leads to is removed too, without the preview saying so.
+# A word in `cleanup-case` makes it go another way:
+#   garbled, preview-breaks
+#                        about the preview: it says something nobody has seen before, or fails
+#   slow                 removes the first, begins with the second, and takes a minute. For cancelling
+#   breaks               fails after the first half
+#   no-access            can't remove the first one, and goes on with the rest
+#   nothing              says it went well, and removes nothing
+#   more                 removes something that isn't in the preview: `Cellar/surprise/1.0`
+# Once a preview has answered, `leftovers-next.txt` takes the place of `leftovers.txt`, if it is there.
+# Tools that nothing needs any more are in `unneeded.txt`, one per line, as far as they are installed.
+# `unneeded-next.txt` works like the other one. `autoremove-case` can be garbled or breaks. `info --sizes`
+# says 1.6MB for each. `dry-delay` works for both previews. Every real clean-up is added to `cleanups`,
+# if that file is there. Without HOMEBREW_NO_AUTOREMOVE it uninstalls the tools too, as Homebrew does.
 set -u
 here="$(dirname "$0")"
 
@@ -714,6 +739,141 @@ vulns() {
     exit $status
 }
 
+# The tools that nothing needs any more, one per line.
+unneeded() {
+    local name
+    while read -r name; do
+        if [[ -n "$name" ]] && installed version --formula "$name" >/dev/null; then echo "$name"; fi
+    done < <(cat "$here/unneeded.txt" 2>/dev/null)
+}
+
+# Replaces a file once it was used. next_time <name without .txt>
+next_time() {
+    if [[ -e "$here/$1-next.txt" ]]; then mv "$here/$1-next.txt" "$here/$1.txt"; fi
+}
+
+# autoremove --dry-run. Brewski has no use for the real one.
+autoremove() {
+    if [[ "$*" != --dry-run ]]; then echo "Error: this one only does previews" >&2; exit 1; fi
+    sleep "$(cat "$here/dry-delay" 2>/dev/null || echo 0)"
+    case "$(cat "$here/autoremove-case" 2>/dev/null)" in
+        garbled) echo "==> The plan"; echo "who knows what"; exit 0 ;;
+        breaks) echo "Error: something nobody has seen before" >&2; exit 1 ;;
+    esac
+    local names count word=formulae
+    names="$(unneeded)"
+    if [[ -n "$names" ]]; then
+        count=$(wc -l <<<"$names")
+        if [[ $((count)) == 1 ]]; then word=formula; fi
+        echo "==> Would autoremove $((count)) unneeded $word:"
+        echo "$names"
+    fi
+    next_time unneeded
+}
+
+# cleanup [--dry-run]
+cleanup() {
+    local dry="" name
+    case "$*" in
+        "") ;;
+        --dry-run) dry=yes ;;
+        *) echo "Error: invalid option: $*" >&2; exit 1 ;;
+    esac
+    if [[ -n "$dry" ]]; then sleep "$(cat "$here/dry-delay" 2>/dev/null || echo 0)"
+    elif [[ -e "$here/cleanups" ]]; then echo "cleanup" >>"$here/cleanups"; fi
+    if [[ -z "${HOMEBREW_NO_AUTOREMOVE:-}" ]]; then
+        if [[ -n "$dry" ]]; then autoremove --dry-run
+        else for name in $(unneeded); do installed forget --formula "$name"; done; fi
+    fi
+    /usr/bin/perl -MFile::Path=remove_tree -e '
+        my ($here, $how, $dry) = @ARGV;
+        $| = 1;
+        $SIG{INT} = sub { exit 130 };
+        my $size = sub {
+            my ($size, $unit) = (shift, "B");
+            for (qw(KB MB GB)) { last if $size < 1000; $size /= 1000; $unit = $_ }
+            my $text = sprintf("%.1f", $size);
+            $text =~ s/\.0$//;
+            return $text . $unit;
+        };
+        # Never anything outside the folder this is in.
+        my $remove = sub {
+            my $path = shift;
+            die "Error: not in here: $path\n" if $path !~ m{^\Q$here\E/[^/]} || $path =~ m{/\.\.(/|$)};
+            -d $path && !-l $path ? remove_tree($path) : unlink($path);
+        };
+        if ($dry && $how eq "preview-breaks") { print STDERR "Error: something nobody has seen before\n"; exit 1 }
+        my @all;
+        if (open(my $lines, "<", "$here/leftovers.txt")) {
+            while (<$lines>) {
+                chomp;
+                my ($what, $files, $bytes, $path) = split(" ", $_, 4);
+                next unless defined $path;
+                my $full = "$here/$path";
+                next unless $what eq "prune" || $what eq "words" || -e $full || -l $full;
+                push @all, { what => $what, files => $files, bytes => $bytes, path => $path, full => $full };
+            }
+        }
+        my ($total, $number, @kept) = (0, 0);
+        for my $one (@all) {
+            my ($what, $full) = @$one{qw(what full)};
+            my $about = ($one->{files} > 1 ? "$one->{files} files, " : "") . $size->($one->{bytes});
+            my $files = $one->{files} == 1 ? "1 file" : "$one->{files} files";
+            if ($dry) {
+                print $what eq "link" ? "Would remove (broken link): $full\n"
+                    : $what eq "folder" ? "Would remove (empty directory): $full\n"
+                    : $what eq "prune" ? "Would prune $files from: $full\n"
+                    : $what eq "ruby" ? "Would remove $one->{path}/\n"
+                    : $what eq "words" ? "$one->{path}\n" : "Would remove: $full ($about)\n";
+                $total += $one->{bytes};
+                next;
+            }
+            next if $what eq "words" || $how eq "nothing";
+            if ($how eq "breaks" && $number >= @all / 2) {
+                print STDERR "Error: something nobody has seen before\n";
+                exit 1;
+            }
+            print "Removing: $full... ($about)\n" if $what eq "remove";
+            print "Pruning $files from: $full...\n" if $what eq "prune";
+            if ($how eq "slow" && $number == 1) { select(undef, undef, undef, 0.5) for 1 .. 120 }
+            $number++;
+            if ($how eq "no-access" && $number == 1) {
+                print STDERR "Warning: Permission denied \@ apply2files - $full/file\n";
+                push @kept, $full;
+                next;
+            }
+            $remove->($full) unless $what eq "prune";
+            $total += $one->{bytes};
+        }
+        if ($dry) {
+            print "Something nobody has seen before\n" if $how eq "garbled";
+            print "==> This operation would free approximately " . $size->($total) . " of disk space.\n" if $total;
+            exit 0;
+        }
+        if ($how ne "nothing") {
+            my %linked = map { m{([^/]+)$} ? ($1 => 1) : () } grep { defined } map { readlink }
+                glob("\Q$here\E/cache/* \Q$here\E/cache/Cask/*");
+            for (glob("\Q$here\E/cache/downloads/*")) { $remove->($_) unless m{([^/]+)$} && $linked{$1} }
+        }
+        print "Removing: $here/Cellar/surprise/1.0... (12 files, 1.6MB)\n" if $how eq "more";
+        print "==> This operation has freed approximately " . $size->($total) . " of disk space.\n" if $total;
+        if (@kept) {
+            print STDERR "Error: Could not remove these old kegs. Make sure you can write to:\n  ", join("\n  ", @kept), "\n";
+            exit 1;
+        }
+    ' "$here" "$(cat "$here/cleanup-case" 2>/dev/null)" "$dry"
+    local status=$?
+    if [[ -n "$dry" ]]; then next_time leftovers; fi
+    exit $status
+}
+
+# info --sizes --formula <name>...
+sizes() {
+    echo "==> Formulae sizes:"
+    printf '%s  1.6MB\n' "$@"
+    echo "Total  $(($# * 16 / 10))MB"
+}
+
 # What is known about the newest versions of apps. info_of_apps <name>...
 info_of_apps() {
     local name entries=()
@@ -756,6 +916,11 @@ case "${1:-}" in
     # What is installed. Every time is counted in `reads`, if that file is there, and only once the
     # answer is fixed: a test may change what is installed as soon as it sees the count.
     info)
+        if [[ "$*" == "info --sizes --formula "* ]]; then
+            shift 3
+            sizes "$@"
+            exit
+        fi
         if [[ "$*" == "info --json=v2 --cask "* && -e "$here/newest.txt" ]]; then
             shift 3
             info_of_apps "$@"
@@ -783,6 +948,14 @@ case "${1:-}" in
     uninstall)
         shift
         uninstall "$@" ;;
+    --cache)
+        echo "$here/cache" ;;
+    autoremove)
+        shift
+        autoremove "$@" ;;
+    cleanup)
+        shift
+        cleanup "$@" ;;
     update)
         update ;;
     outdated)
