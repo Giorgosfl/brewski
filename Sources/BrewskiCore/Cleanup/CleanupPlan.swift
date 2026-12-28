@@ -84,7 +84,7 @@ public enum CleanupAnswer: Sendable {
 
     /// Asks Homebrew what would go now. Changes nothing.
     /// - Parameter installed: To say more about the tools than their names.
-    static func look(_ kind: CleanupKind, _ runner: BrewRunner, installed: InstalledContents?) async -> CleanupAnswer {
+    @concurrent static func look(_ kind: CleanupKind, _ runner: BrewRunner, installed: InstalledContents?) async -> CleanupAnswer {
         switch kind {
         case .tools:
             await CleanupAnswer(runner.read(.unneededTools)) { lines in

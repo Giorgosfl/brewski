@@ -121,7 +121,8 @@ extension Leftover {
         let isNotes = name.hasSuffix("_bottle_manifest")
         if isNotes { name = name.dropLast("_bottle_manifest".count) }
         let version = fileName[split.upperBound...]
-            .replacing(/(\.[a-z0-9_]+\.bottle(\.\d+)?)?\.(tar\.[a-z0-9]+|tgz|zip|dmg|pkg|incomplete)$/, with: "")
+            .replacing(/\.incomplete$/, with: "")
+            .replacing(/(\.[a-z0-9_]+\.bottle(\.\d+)?)?\.(tar\.[a-z0-9]+|tgz|zip|dmg|pkg)$/, with: "")
             .replacing("--", with: " ")
         return name.isEmpty ? fileName : "\(name) \(version)" + (isNotes ? ", description" : "")
     }

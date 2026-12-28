@@ -35,15 +35,13 @@ struct CleanupDryRun: Equatable {
                 isLookingUp = true
                 continue
             }
-            if let match = line.wholeMatch(of: /Would remove \(broken link\): (\/.+)/) {
-                add(Entry(path: String(match.1), note: .brokenLink))
-            } else if let match = line.wholeMatch(of: /Would remove \(empty directory\): (\/.+)/) {
-                add(Entry(path: String(match.1), note: .emptyFolder))
-            } else if let match = line.wholeMatch(of: /Would remove: (\/.+) \((?:([0-9,]+) files, )?([0-9.]+)([KMG]?B)\)/) {
-                guard let bytes = BrewSize.bytes(match.3, match.4) else { return nil }
-                let count = match.2.flatMap { Int($0.replacing(",", with: "")) }
-                guard count != nil || match.2 == nil else { return nil }
-                add(Entry(path: String(match.1), fileCount: count, bytes: bytes))
+            if let path = Self.path(line, after: "Would remove (broken link): ") {
+                add(Entry(path: String(path), note: .brokenLink))
+            } else if let path = Self.path(line, after: "Would remove (empty directory): ") {
+                add(Entry(path: String(path), note: .emptyFolder))
+            } else if let rest = Self.path(line, after: "Would remove: ") {
+                guard let entry = Self.entry(rest) else { return nil }
+                add(entry)
             } else if let match = line.wholeMatch(of: /Would prune (\d+) files? from: (\/.+)/), let count = Int(match.1) {
                 add(Entry(path: String(match.2), fileCount: count, extent: .oldFiles))
             } else if let match = line.wholeMatch(of: /Would remove (Library\/Homebrew\/vendor\/.+?)\/?/) {
@@ -73,6 +71,24 @@ struct CleanupDryRun: Equatable {
         if total != nil, entries.isEmpty { return nil }
         self.entries = entries
         bytes = total ?? 0
+    }
+
+    /// What follows these words, if that is a whole path.
+    private static func path(_ line: String, after words: String) -> Substring? {
+        guard line.hasPrefix(words) else { return nil }
+        let rest = line.dropFirst(words.count)
+        return rest.hasPrefix("/") && rest.count > 1 ? rest : nil
+    }
+
+    /// `/path (2 files, 3KB)` or `/path (3KB)`. The path can have brackets too. There can be thousands
+    /// of these, so the pattern is only for the short part at the end.
+    private static func entry(_ text: Substring) -> Entry? {
+        guard let start = text.ranges(of: " (").last,
+              let match = text[start.upperBound...].wholeMatch(of: /(?:([0-9,]+) files, )?([0-9.]+)([KMG]?B)\)/),
+              let bytes = BrewSize.bytes(match.2, match.3) else { return nil }
+        let count = match.1.flatMap { Int($0.replacing(",", with: "")) }
+        guard count != nil || match.1 == nil else { return nil }
+        return Entry(path: String(text[..<start.lowerBound]), fileCount: count, bytes: bytes)
     }
 }
 

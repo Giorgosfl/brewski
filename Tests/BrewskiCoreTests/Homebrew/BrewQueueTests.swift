@@ -112,4 +112,46 @@ import Testing
         await queue.close()
         #expect(running.outcome == .cancelled)
     }
+
+    // MARK: Deciding at the last moment
+
+    @Test func decidesWhenItIsItsTurn() async {
+        let first = add("First", "slow", "2", "0.05")
+        let second = queue.add("Second", BrewCommand(["fail"]), using: runner, decide: {
+            #expect(first.outcome == .succeeded)
+            return BrewCommand(["arguments", "changed"])
+        })
+        let third = add("Third", "succeed")
+        #expect(await second.result().outcome == .succeeded)
+        #expect(second.output.lines == ["[changed]"])
+        #expect(second.command.arguments == ["arguments", "changed"])
+        #expect(await third.result().outcome == .succeeded)
+    }
+
+    @Test func canDecideAgainstIt() async throws {
+        let job = queue.add("Job", BrewCommand(["succeed"]), using: runner) { result in
+            JobReport("\(result.outcome)")
+        } decide: {
+            nil
+        }
+        let next = add("Next", "succeed")
+        #expect(await job.result().outcome == .cancelled)
+        #expect(job.output.isEmpty)
+        #expect(await next.result().outcome == .succeeded)
+        try await eventually { job.report?.message == "cancelled" }
+    }
+
+    @Test func cancellingWhileItDecidesStartsNothing() async throws {
+        let job = queue.add("Job", BrewCommand(["succeed"]), using: runner, decide: {
+            // Whatever comes of it after that doesn't count.
+            try? await Task.sleep(for: .seconds(600))
+            return BrewCommand(["succeed"])
+        })
+        #expect(job.isDeciding)
+        queue.cancel(job)
+        #expect(job.state == .stopping)
+        #expect(await job.result().outcome == .cancelled)
+        #expect(!job.isDeciding)
+        #expect(job.output.isEmpty)
+    }
 }
