@@ -18,6 +18,8 @@ Each step is confirmed working before the next one starts.
 
 A Mac with Apple silicon (M1 or newer) and macOS 15 or later. Brewski doesn't run on Macs with an Intel processor.
 
+[Homebrew](https://brew.sh) 7.0.13 or newer. Without it you can only browse, and Brewski says how to get it.
+
 ## Build and run
 
 You also need Apple's Command Line Tools with Swift 6.2 or later. Full Xcode isn't needed.
@@ -57,6 +59,8 @@ To see what happens when Homebrew is missing:
 ```bash
 BREWSKI_BREW_PATHS=/nowhere scripts/run.sh --debug
 ```
+
+[CONTRIBUTING.md](CONTRIBUTING.md#finding-homebrew) says how to let it appear, disappear or break, without touching the real one.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is laid out.
 

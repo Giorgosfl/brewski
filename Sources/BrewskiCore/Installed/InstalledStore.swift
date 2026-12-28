@@ -28,6 +28,8 @@ public final class InstalledStore {
     @ObservationIgnored private var waiting: Task<Void, Never>?
     @ObservationIgnored private var unfinishedCount = 0
     @ObservationIgnored private var companions: [@MainActor () async -> Void] = []
+    /// The Homebrew that `contents` is about.
+    @ObservationIgnored private var source: BrewRunner?
 
     /// - Parameter runner: The Homebrew to ask, or `nil` while there is none. Nothing is read then.
     /// - Parameter patience: How long a read may take before `isTakingLong` says so.
@@ -109,13 +111,24 @@ public final class InstalledStore {
     }
 
     private func readInstalled() async {
-        guard let runner = runner() else { return }
+        guard let runner = runner() else {
+            // That there is no Homebrew is said for all of Brewski. A read can have failed just before that was known.
+            if problem != nil { problem = nil }
+            return
+        }
+        // Another Homebrew has other things.
+        if let source, source != runner { (contents, problem) = (nil, nil) }
+        source = runner
         do {
             let latest = try await InstalledReader(runner: runner).read()
+            // Another one was chosen meanwhile, and a read of that one follows.
+            guard source == self.runner() ?? source else { return }
             // Most reads find nothing new. Then nothing on screen has to be drawn again.
             if latest != contents { contents = latest }
             if problem != nil { problem = nil }
         } catch {
+            // Gone since it was asked. That is said for all of Brewski, and isn't a problem of this list.
+            guard self.runner() == runner else { return }
             problem = error
         }
     }

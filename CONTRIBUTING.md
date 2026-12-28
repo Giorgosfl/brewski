@@ -94,7 +94,38 @@ Good to know:
 - Cancel sends what Ctrl-C sends. After 10 seconds whatever is left is told to stop, and 2 seconds later ended by force. A step that runs as administrator can't be stopped: the job stays on "Stopping…" until it is done, so nothing else starts meanwhile. Only quitting doesn't wait for it.
 - Output is limited to about the last 10,000 lines or 2 MB. `omittedLineCount` tells how much is gone.
 - Quitting while something runs asks first, then stops it. Closing the window lets it go on.
-- `isRoutine: true` is for a job that changes nothing that is installed and may start by itself. Only looking for updates is one. It isn't in the activity area unless something waits for it or nothing is heard from it, leaves no trace, and quitting doesn't ask about it. Before a dry run, `await queue.routineJobsDone()`: the check could change what the dry run is about.
+- `isRoutine: true` is for a job that changes nothing that is installed and may start by itself. Looking for updates and Homebrew's check of itself are such jobs. They aren't in the activity area unless something waits for them or nothing is heard from them, leave no trace, and quitting doesn't ask about them. Before a dry run, `await queue.routineJobsDone()`: the check could change what the dry run is about.
+
+## Finding Homebrew
+
+`HomebrewModel` is in `Sources/BrewskiCore/Homebrew/`. There is one, made in `AppDelegate`. Its `runner` is `nil` while no Homebrew can be used, so everything that needs one asks for it again each time and never keeps it.
+
+| `status` | |
+| --- | --- |
+| `nil` | The first look isn't over |
+| `.found` | It works. `installation` has the place and the version |
+| `.missing(checked:)` | Not in any of the places |
+| `.notWorking(executable:, trouble)` | It is there, but `.noAnswer`, `.couldNotStart`, `.error`, `.notHomebrew` or `.tooOld` |
+
+- **It looks again by itself** after every job and when Brewski becomes active. That shows nothing unless something changed. A Homebrew that worked gets a second look after 2 seconds before Brewski believes it is broken, because `brew update` in a terminal replaces its files. `refresh()` is for when someone asks.
+- **The oldest that can be used is 7.0.13** (`BrewInstallation.oldestUsable`), the first with `brew uninstall --dry-run`. Raise it when something Brewski can't do without needs a newer one. A Homebrew that doesn't know its own version is used.
+- `HomebrewGate` is around every section. It shows what to do instead of the section, or a bar above it when there is still something to see. A new section needs nothing for that. Browse goes on without Homebrew.
+- **All words are in `HomebrewHelp`**, with the steps as data: a website, a command to copy, looking again, or Homebrew's check of itself. **Brewski never gets or runs Homebrew's installer, and has no button that runs a suggested command.**
+- **Choosing another place runs what was chosen.** `choose(_:)` only takes a program called `brew` that answers `--version` as Homebrew does, and otherwise leaves everything as it was and sets `refusal`. `HomebrewPlaceView` says beforehand that it is run. It has everything it needs, so a Settings window can show it as it is.
+- Another Homebrew has other things installed. `InstalledStore` and `UpdateStore` forget what they knew then. A new store has to do the same.
+
+To try it, make a folder with a link to `scripts/fake-brew` as `brew`, and start with [both variables](#what-is-installed) set to that link. **Remove the link and Homebrew is gone; put it back and it is there again.** Go to another app and back, or press Check Again. Write `breaks`, `tools-missing`, `no-access`, `silent` or `garbled` in a file `version-case` next to the link and it is broken, or an old version in `version` and it is too old. A choice made this way is remembered apart from the real one.
+
+## Homebrew's check of itself
+
+`Doctor` is in `Sources/BrewskiCore/Doctor/`. Views get it as `changes.doctor`. `check()` runs `brew doctor`, which only looks, as a routine job. `DoctorReport` is what came of it.
+
+- **"Everything is fine" is only for when Homebrew says so.** It ends with an error whenever it finds anything, also something harmless, so the exit code says nothing. An answer Brewski doesn't know is `.unclear`, and one that stops halfway is never called harmless.
+- `KnownFinding` puts the findings people really meet into plain words. **Everything else is shown in Homebrew's own words**, never left out, and everything it said can be opened below. A finding that is worded differently one day becomes such an unknown one, and nothing worse happens.
+- To add one, take the words from `diagnostic.rb` in Homebrew's source, and add an example to `DoctorSamples`. Never use the answer of your own Mac: it has your folders and your apps in it.
+- Commands are shown with a Copy button, and only those that a known finding expects.
+
+Words in a file `doctor-case` next to `scripts/fake-brew` make it find things or go wrong: see its top.
 
 ## What is installed
 
@@ -445,7 +476,7 @@ To try commands without touching Homebrew, `scripts/fake-brew` stands in for `br
 BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 ```
 
-**To try installing, uninstalling, updating or cleaning up, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder all of it works and changes only files in there. `newest.txt` says which versions are the newest. Files called `case-<name>` (installing), `uninstall-<name>`, `upgrade-<name>` and `update-case` make it bring extras, take long or go wrong. `leftovers.txt` and `unneeded.txt` say what can be cleaned up, and `cleanup-case` makes that go wrong. `sources.txt` and `approved.txt` are for unofficial sources. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. Give a copy for trying things out a bundle identifier of its own, or it shares its settings with the real one. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
+**To try installing, uninstalling, updating or cleaning up, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder all of it works and changes only files in there. `newest.txt` says which versions are the newest. Files `version-case` and `doctor-case` make Homebrew itself broken. Files called `case-<name>` (installing), `uninstall-<name>`, `upgrade-<name>` and `update-case` make it bring extras, take long or go wrong. `leftovers.txt` and `unneeded.txt` say what can be cleaned up, and `cleanup-case` makes that go wrong. `sources.txt` and `approved.txt` are for unofficial sources. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. Give a copy for trying things out a bundle identifier of its own, or it shares its settings with the real one. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
 
 **The admin password** works there too, with `Tests/PretendSudo` and a password you made up. **Never use a real password, and never run the real `sudo` for a test, not even `sudo -n`:** wrong tries are logged and can lock the account. With `BREWSKI_BREW_PATHS` set, a debug build only knows the link `sudo` next to that `brew`, and asks nothing without one.
 

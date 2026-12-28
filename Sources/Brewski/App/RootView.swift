@@ -22,9 +22,9 @@ struct RootView: View {
             }
         } detail: {
             VStack(spacing: 0) {
-                HomebrewProblemBanner(homebrew: homebrew)
-                sectionContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                HomebrewGate(homebrew: homebrew, changes: changes, section: navigation.section ?? .browse) {
+                    sectionContent
+                }
                 slowNote
                 ActivityArea(queue: changes.queue)
             }

@@ -35,6 +35,17 @@ extension BrewLocator {
     }
 }
 
+extension HomebrewModel {
+    /// A copy that was told which Homebrew to use must never use one that was chosen in the real app,
+    /// and the other way round.
+    static var keyForApp: String {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["BREWSKI_BREW_PATHS"] != nil { return "chosenHomebrewForTrying" }
+        #endif
+        return "chosenHomebrew"
+    }
+}
+
 extension PasswordHelper {
     /// Asks for the password on behalf of `sudo`. A copy for trying things out, which was told which
     /// Homebrew to use, never has anything to do with the real `sudo`: only with the pretend one that is
