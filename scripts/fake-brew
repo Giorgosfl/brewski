@@ -662,7 +662,8 @@ case "${1:-}" in
         for argument in "$@"; do echo "[$argument]"; done ;;
     environment)
         /usr/bin/env ;;
-    # What is installed. Every time is counted in `reads`, if that file is there.
+    # What is installed. Every time is counted in `reads`, if that file is there, and only once the
+    # answer is fixed: a test may change what is installed as soon as it sees the count.
     info)
         if [[ "$*" == "info --json=v2 --cask "* && -e "$here/newest.txt" ]]; then
             shift 3
@@ -675,8 +676,9 @@ case "${1:-}" in
             echo "Error: No available formula or cask with the name \"$name\"." >&2
             exit 1
         fi
+        answer="$(cat "$here/installed.json" 2>/dev/null)" && found=yes || found=""
         if [[ -e "$here/reads" ]]; then echo read >>"$here/reads"; fi
-        answer="$(cat "$here/installed.json" 2>/dev/null)" || { echo "Error: nothing to read" >&2; exit 1; }
+        if [[ -z "$found" ]]; then echo "Error: nothing to read" >&2; exit 1; fi
         if [[ -e "$here/delay" ]]; then sleep "$(cat "$here/delay")"; fi
         printf '%s\n' "$answer" ;;
     list)

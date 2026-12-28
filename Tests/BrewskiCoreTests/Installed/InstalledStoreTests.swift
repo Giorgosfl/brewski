@@ -133,7 +133,6 @@ import Testing
         let first = store.startRefresh()
         // The first one has its answer by now, but hasn't given it yet.
         try await eventually { try homebrew.readCount == 1 }
-        try await Task.sleep(for: .milliseconds(100))
         try homebrew.write(Self.toolAndApp, to: "installed.json")
         async let second: Void = store.refresh()
         await first.value
