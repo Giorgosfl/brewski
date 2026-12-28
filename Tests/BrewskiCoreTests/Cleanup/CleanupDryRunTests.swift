@@ -112,8 +112,7 @@ struct CleanupDryRunTests {
     @Test func thousandsOfLinesAreQuick() {
         let lines = (1...5_000).map { "Would remove: /opt/homebrew/Cellar/sample-\($0)/1.0 (2 files, 3KB)" }
             + ["==> This operation would free approximately 15MB of disk space."]
-        let start = ContinuousClock.now
-        #expect(CleanupDryRun(lines)?.entries.count == 5_000)
-        #expect(start.duration(to: .now) < .seconds(5))
+        let time = workingTime { #expect(CleanupDryRun(lines)?.entries.count == 5_000) }
+        #expect(time < .seconds(5))
     }
 }

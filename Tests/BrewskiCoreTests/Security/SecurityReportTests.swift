@@ -131,9 +131,9 @@ import Testing
             skipped: (5000..<6000).map { "tool-\($0)" })
         let contents = InstalledContents(tools + apps)
         let scan = scan(answer, tools + apps)
-        let start = ContinuousClock.now
-        let report = SecurityReport(scan, contents)
-        #expect(start.duration(to: .now) < .seconds(1))
+        var report = SecurityReport(scan, InstalledContents([]))
+        let time = workingTime { report = SecurityReport(scan, contents) }
+        #expect(time < .seconds(1))
         #expect(report.problems.count == 3000)
         #expect(report.uncheckedTools.count == 1000)
         #expect(report.uncheckedApps.count == 4000)

@@ -23,6 +23,7 @@ public final class BrewQueue {
     @ObservationIgnored private let account: @MainActor () -> Account
     /// How long a job may be silent before `BrewJob.quietTime` says so.
     @ObservationIgnored private let quietLimit: Duration
+    @ObservationIgnored private let now: @MainActor () -> SuspendingClock.Instant
 
     /// A big download or a build is easily silent for a minute, and that is nothing to bother anyone with.
     public static let usualQuietLimit = Duration.seconds(180)
@@ -34,9 +35,11 @@ public final class BrewQueue {
 
     init(
         passwords: PasswordHelper? = nil, account: @escaping @MainActor () -> Account = { .current },
-        updateInterval: Duration, endedLimit: Int = 200, quietLimit: Duration = usualQuietLimit
+        updateInterval: Duration, endedLimit: Int = 200, quietLimit: Duration = usualQuietLimit,
+        now: @escaping @MainActor () -> SuspendingClock.Instant = { .now }
     ) {
         self.quietLimit = quietLimit
+        self.now = now
         self.passwords = passwords
         self.account = account
         self.updateInterval = updateInterval
@@ -93,7 +96,7 @@ public final class BrewQueue {
     ) -> BrewJob {
         let job = BrewJob(
             title: title, command: command, item: item, isRoutine: isRoutine, runner: runner, retry: retry,
-            quietLimit: quietLimit, decide: decide, makeReport: report)
+            quietLimit: quietLimit, now: now, decide: decide, makeReport: report)
         jobs.append(job)
         if isClosed {
             job.end(BrewResult(outcome: .cancelled, output: BrewOutput()))
@@ -228,7 +231,8 @@ public final class BrewJob: Identifiable {
     @ObservationIgnored private let retry: Retry?
     @ObservationIgnored private let quietLimit: Duration
     /// Doesn't count while the Mac sleeps.
-    @ObservationIgnored private var lastHeard = SuspendingClock.now
+    @ObservationIgnored private let now: @MainActor () -> SuspendingClock.Instant
+    @ObservationIgnored private var lastHeard: SuspendingClock.Instant
     @ObservationIgnored private var wasLeftAlone = false
     @ObservationIgnored private var makeReport: (@MainActor (BrewResult) async -> JobReport)?
     @ObservationIgnored private var decide: (@MainActor () async -> BrewCommand?)?
@@ -247,6 +251,7 @@ public final class BrewJob: Identifiable {
         runner: BrewRunner,
         retry: Retry?,
         quietLimit: Duration,
+        now: @escaping @MainActor () -> SuspendingClock.Instant,
         decide: (@MainActor () async -> BrewCommand?)?,
         makeReport: (@MainActor (BrewResult) async -> JobReport)?
     ) {
@@ -257,6 +262,8 @@ public final class BrewJob: Identifiable {
         self.runner = runner
         self.retry = retry
         self.quietLimit = quietLimit
+        self.now = now
+        lastHeard = now()
         self.decide = decide
         self.makeReport = makeReport
     }
@@ -284,14 +291,14 @@ public final class BrewJob: Identifiable {
     }
 
     private func heardSomething() {
-        lastHeard = .now
+        lastHeard = now()
         if quietTime != nil { quietTime = nil }
     }
 
     /// Whole minutes once it takes that long, so nothing on screen has to be drawn again all the time.
     private func noteSilence() {
         guard passwordRequest == nil else { return heardSomething() }
-        let silence = lastHeard.duration(to: .now)
+        let silence = lastHeard.duration(to: now())
         guard silence >= quietLimit else { return }
         let step: Int64 = quietLimit < .seconds(60) ? 1 : 60
         let rounded = Duration.seconds(silence.components.seconds / step * step)
