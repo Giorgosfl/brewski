@@ -7,7 +7,8 @@ extension CatalogItem {
         return version == "latest" ? "Latest" : Self.friendly(version)
     }
 
-    static func friendly(_ version: String) -> String {
+    /// The same for any version of something.
+    public static func friendly(_ version: String) -> String {
         version.split(separator: ",").first.map(String.init) ?? version
     }
 }

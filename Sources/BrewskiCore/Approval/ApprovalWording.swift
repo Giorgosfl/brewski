@@ -1,4 +1,14 @@
 extension SourceCheck {
+    static let unchecked = "Homebrew didn't make this source, and nobody at Homebrew has checked what is in it."
+
+    /// The same without what is said in other places in the question: under the title, and in the warning.
+    public func furtherExplanation(of source: SourceDetails) -> [String] {
+        explanation(of: source).filter { $0 != Self.unchecked && $0 != source.warning }
+    }
+
+    /// Under the title.
+    public var introduction: String { "\(item.name) is offered by someone else. \(Self.unchecked)" }
+
     /// Whose it is and what approving means, most important first.
     /// - Parameter name: Of the item, as people know it.
     public func explanation(of source: SourceDetails) -> [String] {
@@ -8,7 +18,7 @@ extension SourceCheck {
         }
         return [
             hasChanged ? "The source has changed since you were asked, so nothing was approved. Look at it again." : nil,
-            "Homebrew didn't make this source, and nobody at Homebrew has checked what is in it.",
+            Self.unchecked,
             source.warning,
             "If you approve this, Homebrew runs code from this source on your Mac. That code can do anything you can do, "
                 + "also when it is changed later. Only approve it if you know who this is and trust them.",

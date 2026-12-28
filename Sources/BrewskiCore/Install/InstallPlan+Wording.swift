@@ -9,14 +9,16 @@ extension InstallPlan {
     }
 
     /// What someone should know before saying yes, most important first.
-    /// - Parameter name: Of the item itself.
-    public func consequences(for name: String, account: Account = .current) -> [String] {
+    /// - Parameters:
+    ///   - name: Of the item itself.
+    ///   - besideLists: Leaves out what a list of the extras and updates says already.
+    public func consequences(for name: String, besideLists: Bool = false, account: Account = .current) -> [String] {
         let unavailable = extras.filter { $0.item?.isDisabled == true }.map(\.displayName)
         let theyAre = builtFromSource.count == 1 ? "it is" : "they are"
         return [
             password.text(account: account),
-            extrasText(for: name),
-            updatesText,
+            besideLists && !(extras.isEmpty && updates.isEmpty) ? nil : extrasText(for: name),
+            besideLists ? nil : updatesText,
             unavailable.isEmpty
                 ? nil : "Homebrew no longer installs \(unavailable.joined(separator: ", ")), so this will probably not work.",
             builtFromSource.isEmpty

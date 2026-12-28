@@ -180,6 +180,8 @@ public final class BrewJob: Identifiable {
     public private(set) var state = State.waiting
     /// What it has printed. Updated a few times a second while it runs, and complete once it has ended.
     public private(set) var output = BrewOutput()
+    /// Where an install or update is, as far as its output says. `nil` for anything without steps.
+    public private(set) var steps: BrewSteps?
 
     /// What became of it, in words. For jobs that came with a way to tell.
     public private(set) var report: JobReport?
@@ -264,6 +266,7 @@ public final class BrewJob: Identifiable {
         self.quietLimit = quietLimit
         self.now = now
         lastHeard = now()
+        steps = BrewSteps(command, for: item)
         self.decide = decide
         self.makeReport = makeReport
     }
@@ -293,6 +296,13 @@ public final class BrewJob: Identifiable {
     private func heardSomething() {
         lastHeard = now()
         if quietTime != nil { quietTime = nil }
+    }
+
+    /// Only a change of step is one for whoever shows it.
+    private func readSteps() {
+        guard var latest = steps else { return }
+        latest.read(output)
+        if latest != steps { steps = latest }
     }
 
     /// Whole minutes once it takes that long, so nothing on screen has to be drawn again all the time.
@@ -353,6 +363,7 @@ public final class BrewJob: Identifiable {
                 let latest = run.output
                 if latest.revision != output.revision {
                     output = latest
+                    readSteps()
                     heardSomething()
                 } else {
                     noteSilence()
@@ -401,6 +412,7 @@ public final class BrewJob: Identifiable {
     fileprivate func end(_ result: BrewResult) {
         quietTime = nil
         output = result.output
+        readSteps()
         stoppedAt = result.stoppedAt
         isWaitingForAdministrator = false
         state = .ended(result.outcome)

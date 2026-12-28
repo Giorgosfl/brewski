@@ -15,6 +15,12 @@ public struct OutdatedItem: Identifiable, Hashable, Sendable {
 
     /// For a list, such as `5.5.0 → 5.6.0`.
     public var versionText: String { VersionChange(from: oldVersion, to: newVersion).text }
+
+    /// The same apart. `old` is `nil` if that isn't known.
+    public var versions: (old: String?, new: String) {
+        let change = VersionChange(from: oldVersion, to: newVersion)
+        return (change.old, change.new)
+    }
 }
 
 /// One entry in the answer of `brew outdated`.

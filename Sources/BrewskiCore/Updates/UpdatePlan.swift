@@ -56,16 +56,18 @@ public enum UpdateAnswer: Sendable {
 
 extension UpdatePlan {
     /// What someone should know before saying yes, most important first.
-    /// - Parameter name: Of the item itself. `nil` if it is about all of them.
-    public func consequences(for name: String?, account: Account = .current) -> [String] {
+    /// - Parameters:
+    ///   - name: Of the item itself. `nil` if it is about all of them.
+    ///   - besideLists: Leaves out what the lists and the line under the title say already.
+    public func consequences(for name: String?, besideLists: Bool = false, account: Account = .current) -> [String] {
         [
             passwordText(name, .certain, account),
             passwordText(name, .probable, account),
             discontinued.isEmpty
                 ? nil : "Homebrew no longer offers \(discontinued.asList), so that will probably not work.",
             unavailableText,
-            extrasText(name),
-            neededText(name),
+            besideLists && !extras.isEmpty ? nil : extrasText(name),
+            besideLists ? nil : neededText(name),
             followersText(name),
             heldText(name),
             phasingOut.isEmpty
@@ -74,7 +76,7 @@ extension UpdatePlan {
                 ? nil
                 : "There is no ready-made download for \(builtFromSource.asList), so \(builtFromSource.count == 1 ? "it is" : "they are") built on this Mac. That can take a long time.",
             repairText,
-            oldVersionsText(name),
+            besideLists ? nil : oldVersionsText(name),
         ].compactMap(\.self)
     }
 
@@ -135,7 +137,7 @@ extension UpdatePlan {
             : nil
     }
 
-    private func oldVersionsText(_ name: String?) -> String {
+    public func oldVersionsText(_ name: String?) -> String {
         name != nil && updates.count + needed.count + followers.count == 1
             ? "The old version goes once the new one is there."
             : "The old versions go once the new ones are there."

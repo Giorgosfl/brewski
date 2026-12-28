@@ -1,12 +1,16 @@
 extension UninstallPlan {
     /// What someone should know before saying yes, most important first.
-    /// - Parameter name: Of the item itself.
-    public func consequences(for name: String, deletingData: Bool, account: Account = .current) -> [String] {
+    /// - Parameters:
+    ///   - name: Of the item itself.
+    ///   - besideLists: Leaves out what a list of the extras says already.
+    public func consequences(
+        for name: String, deletingData: Bool, besideLists: Bool = false, account: Account = .current
+    ) -> [String] {
         let steps = steps(deletingData: deletingData)
         return [
             passwordNeed(deletingData: deletingData).text(account: account)
                 .map { account == .standard ? $0 + " It would then stop halfway, with some of it gone." : $0 },
-            extrasText,
+            besideLists && !extras.isEmpty ? nil : extrasText,
             stayingText(name),
             unknownText(name, steps),
             dataText,
