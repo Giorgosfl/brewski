@@ -12,7 +12,9 @@ struct SecretTests {
 
     @Test func itCanBeWiped() throws {
         let secret = try #require(Secret("hunter2"))
+        #expect(!secret.isWiped)
         secret.erase()
+        #expect(secret.isWiped)
         #expect(secret.use { $0.count } == nil)
     }
 

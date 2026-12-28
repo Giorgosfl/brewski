@@ -51,6 +51,8 @@ public final class Secret: Sendable, CustomStringConvertible, CustomDebugStringC
         }
     }
 
+    var isWiped: Bool { isErased.withLock(\.self) }
+
     func erase() {
         isErased.withLock { isErased in
             wipe()

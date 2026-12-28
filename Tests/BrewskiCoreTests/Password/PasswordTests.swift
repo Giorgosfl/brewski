@@ -102,7 +102,8 @@ import Testing
         let result = await job.result()
         #expect(result.stoppedAt == .password)
         #expect(result.outcome == .cancelled)
-        #expect(start.duration(to: .now) < .seconds(5))
+        // By itself, and not because it was ended by force after 10 seconds.
+        #expect(start.duration(to: .now) < .seconds(9))
         #expect(trial.requests.count == 1)
     }
 
@@ -114,7 +115,7 @@ import Testing
         let late = try #require(Secret(trial.password))
         trial.queue.cancel(job)
         job.answer(request.id, with: late)
-        #expect(late.use { $0.count } == nil)
+        #expect(late.isWiped)
         #expect(await job.result().outcome == .cancelled)
         #expect(try trial.log == ["nothing"])
     }
@@ -138,12 +139,15 @@ import Testing
         let trial = try PasswordTrial()
         let job = trial.addScript(#""$1" -A -E -- /usr/bin/true & echo $! >"$(dirname "$1")/pid"; wait $!; sleep 0.5"#)
         try await trial.untilAsked(job)
-        kill(try #require(try FakeBrew.processes(in: trial.bin.appending(path: "pid")).first), SIGKILL)
+        let pid = trial.bin.appending(path: "pid")
+        try await eventually { try FileManager.default.fileExists(atPath: pid.path) && !FakeBrew.processes(in: pid).isEmpty }
+        kill(try #require(try FakeBrew.processes(in: pid).first), SIGKILL)
         let secret = try #require(Secret(trial.password))
         try await Task.sleep(for: .milliseconds(50))
         job.answer(try #require(job.passwordRequest).id, with: secret)
         _ = await job.result()
-        #expect(secret.use { $0.count } == nil)
+        // That happens where the job is watched, not here.
+        try await eventually { secret.isWiped }
         #expect(try trial.log.isEmpty)
         #expect(!job.output.text.contains(trial.password))
     }
@@ -160,33 +164,37 @@ import Testing
     // MARK: What can't be stopped
 
     @Test func aStepAsAdministratorIsWaitedFor() async throws {
-        let trial = try PasswordTrial(["sudo-step": "1.5"])
+        let trial = try PasswordTrial()
         trial.answers = [trial.password]
-        let job = trial.add("administrator", "password-slow")
+        let job = trial.addScript(Self.stepUntilGo)
         let next = trial.add("succeed")
         try await eventually { try trial.log == ["right"] }
-        let start = ContinuousClock.now
         trial.queue.cancel(job)
         try await eventually { job.isWaitingForAdministrator }
+        #expect(job.state == .stopping)
         #expect(next.state == .waiting)
+        try trial.homebrew.write("", to: "go")
         let result = await job.result()
         #expect(result.outcome == .cancelled)
         #expect(result.stoppedAt == .administratorStep)
-        #expect(start.duration(to: .now) > .seconds(1))
         #expect(!job.isWaitingForAdministrator)
         #expect(await next.result().outcome == .succeeded)
     }
 
     @Test func quittingDoesNotWaitForIt() async throws {
-        let trial = try PasswordTrial(["sudo-step": "4"])
+        let trial = try PasswordTrial()
         trial.answers = [trial.password]
-        let job = trial.add("administrator", "password-slow")
+        let job = trial.addScript(Self.stepUntilGo)
         try await eventually { try trial.log == ["right"] }
-        let start = ContinuousClock.now
+        // This only comes back if it leaves the step alone, because that isn't done before `go`.
         await trial.queue.close()
         #expect(job.outcome == .cancelled)
-        #expect(start.duration(to: .now) < .seconds(3))
+        try trial.homebrew.write("", to: "go")
     }
+
+    /// Something as administrator, that goes on until there is a file called `go`.
+    private static let stepUntilGo =
+        #""$1" -A -E -- /bin/bash -c 'until [[ -e "$0" || ! -d "${0%/*}" ]]; do sleep 0.02; done' "$(dirname "$1")/go""#
 
     // MARK: Who gets asked
 
