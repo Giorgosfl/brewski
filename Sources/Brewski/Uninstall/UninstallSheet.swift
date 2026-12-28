@@ -12,7 +12,6 @@ extension View {
                 check: check,
                 uninstaller: uninstaller,
                 openApps: changes.openApps,
-                approver: changes.approver,
                 // From an unofficial source: the full name says which.
                 showsToken: lookAlikes.contains(check.item.id) || check.item.id.token.contains("/")
             )
@@ -24,7 +23,6 @@ private struct UninstallSheet: View {
     let check: UninstallCheck
     let uninstaller: Uninstaller
     let openApps: OpenApps
-    let approver: SourceApprover
     let showsToken: Bool
 
     private var item: CatalogItem { check.item.item }
@@ -37,6 +35,8 @@ private struct UninstallSheet: View {
             if !isLooking { AccessibilityNotification.Announcement(announcement).post() }
         }
     }
+
+    private var copyTitle: String { "Uninstall \(item.displayName)" }
 
     private var title: String {
         switch check.answer {
@@ -77,28 +77,29 @@ private struct UninstallSheet: View {
             }
             if plan.canDeleteData { dataChoice }
             if warnings.isEmpty {
-                if plan.contents == .tool { WordsOnDemand(words: words) }
+                if plan.contents == .tool { WordsOnDemand(title: copyTitle, words: words) }
             } else {
                 paragraph("Homebrew also says:")
-                HomebrewWords(words: warnings)
+                HomebrewWords(title: copyTitle, words: warnings)
             }
         case .needed(let parts, let words):
             paragraph(parts.count == 1
                 ? "This needs it, so it has to stay. Uninstall this first if you don't use it any more."
                 : "These \(parts.count) need it, so it has to stay. Uninstall them first if you don't use them any more.")
             PartList(sections: [PartList.Section(title: "Needed by", parts: parts)])
+            if parts.count == 1 { RemedyButton(remedy: .uninstall(parts[0].name, parts[0].kind), close: uninstaller.cancel) }
             nothingChanged
-            WordsOnDemand(words: words)
+            WordsOnDemand(title: copyTitle, words: words)
         case .unclear(let words):
             paragraph("Brewski couldn't make out what would go, so it won't uninstall this. Homebrew says:")
-            HomebrewWords(words: words)
+            HomebrewWords(title: copyTitle, words: words)
             nothingChanged
         case .failed(let report, let words):
             paragraph(report.message)
             if let advice = report.advice { paragraph(advice) }
-            RemedyButton(remedy: report.remedy, approver: approver, close: uninstaller.cancel)
+            RemedyButton(remedy: report.remedy, close: uninstaller.cancel)
             nothingChanged
-            WordsOnDemand(words: words)
+            WordsOnDemand(title: copyTitle, report: report, words: words)
         }
     }
 

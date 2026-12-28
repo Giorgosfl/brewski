@@ -16,4 +16,29 @@ public struct JobReport: Hashable, Sendable {
     init(_ problem: BrewProblem) {
         self.init(problem.explanation, advice: problem.advice, remedy: problem.remedy)
     }
+
+    /// Why a command didn't work: in Brewski's words if it knows the problem, and else in Homebrew's own.
+    /// `nil` if it did work or someone stopped it, so neither ever gets an error message.
+    init?(causeOf outcome: BrewOutcome, _ words: BrewOutput) {
+        switch outcome {
+        case .succeeded, .cancelled:
+            return nil
+        case .failed:
+            self = BrewProblem(in: words).map(JobReport.init) ?? JobReport(words.quote)
+        case .couldNotStart(let message):
+            self.init(
+                "Homebrew couldn't be started: \(message).",
+                advice: "Quit Brewski and open it again. Then it looks for Homebrew anew.")
+        }
+    }
+
+    /// Everything it says, for where it is one piece of text.
+    public var text: String { [message, advice].compactMap(\.self).joined(separator: " ") }
+}
+
+extension BrewResult {
+    /// See `JobReport.init(causeOf:_:)`.
+    var cause: JobReport? { JobReport(causeOf: outcome, output) }
+    /// `nil` if it isn't one Brewski knows, or nothing went wrong.
+    var problem: BrewProblem? { if case .failed = outcome { BrewProblem(in: output) } else { nil } }
 }

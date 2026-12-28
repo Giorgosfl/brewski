@@ -86,6 +86,11 @@ public final class Cleaner {
         }
     }
 
+    /// Why there is no preview, if so.
+    public func trouble(of kind: CleanupKind) -> Trouble? {
+        if case .failed(let report, let words) = answers[kind] { Trouble(report, words) } else { nil }
+    }
+
     private func activity(of kind: CleanupKind) -> ItemActivity? {
         guard let job = jobs[kind] else { return nil }
         return switch job.state {
@@ -123,7 +128,8 @@ public final class Cleaner {
         jobs[kind] = queue.add(
             title, command(for: confirmed), using: check.runner
         ) { [self] result in
-            let outcome = await outcome(of: confirmed, turn, result)
+            var outcome = await outcome(of: confirmed, turn, result)
+            outcome.words = turn.words ?? result.output.after(command(for: turn.plan ?? confirmed))
             results[kind] = outcome
             return outcome.report
         } decide: { [self] in
@@ -145,6 +151,8 @@ public final class Cleaner {
         /// What is going to go: what was confirmed, without what had disappeared by then.
         var plan: CleanupPlan?
         var stop: CleanupStop?
+        /// What Homebrew said when that was because of a failure.
+        var words: BrewOutput?
     }
 
     /// The last look before anything goes.
@@ -156,8 +164,8 @@ public final class Cleaner {
         guard !Task.isCancelled else { return nil }
         answers[confirmed.kind] = answer
         switch answer {
-        case .unclear: turn.stop = .unclear
-        case .failed(let report, _): turn.stop = .failed(report)
+        case .unclear(let words): (turn.stop, turn.words) = (.unclear, words)
+        case .failed(let report, let words): (turn.stop, turn.words) = (.failed(report), words)
         case .plan(let plan, _, _) where plan.isEmpty: turn.stop = .nothingLeft
         case .plan(let plan, _, _) where plan.goesFurther(than: confirmed):
             turn.stop = .changed

@@ -30,15 +30,15 @@ extension JobReport {
             }
             sentences = ["Homebrew says it is done, but \(name) isn't among what is installed. The details show what it did."]
         case .failed:
-            let problem = BrewProblem(in: result.output)
-            let reason = problem?.explanation
-                ?? result.output.quote
+            let problem = result.problem
+            let cause = result.cause
             if isInstalled == true {
-                sentences = [isHere, "But not everything went well.", reason]
+                sentences = [isHere, "But not everything went well.", cause?.message ?? ""]
+                // Trying again would find nothing to do. This is about what is there now.
+                if case .notLinked? = problem { (advice, remedy) = (cause?.advice, cause?.remedy) }
             } else {
-                sentences = [reason, takingOver ? "Homebrew doesn't look after \(name)." : isHere]
-                advice = problem?.advice
-                remedy = problem?.remedy
+                sentences = [cause?.message ?? "", takingOver ? "Homebrew doesn't look after \(name)." : isHere]
+                (advice, remedy) = (cause?.advice, cause?.remedy)
                 if case .alreadyThere(let path)? = problem, path.hasSuffix(".app") {
                     advice = "Try again: Brewski then asks whether Homebrew should take over the app that is there."
                 }
@@ -55,8 +55,9 @@ extension JobReport {
                 sentences.append("Parts of it may be on this Mac.")
                 advice = "Install it again to finish. After that you can also uninstall it."
             }
-        case .couldNotStart(let message):
-            sentences = ["Homebrew couldn't be started: \(message).", isHere]
+        case .couldNotStart:
+            sentences = [result.cause?.message ?? "", isHere]
+            advice = result.cause?.advice
         }
         if isInstalled != true, !newExtras.isEmpty {
             sentences.append(Self.staying(newExtras))

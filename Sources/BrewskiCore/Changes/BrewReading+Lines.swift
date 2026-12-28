@@ -5,12 +5,23 @@ extension BrewReading {
     var lines: [String] {
         String(decoding: data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     }
+
+    /// Everything Homebrew said: what was wrong first, and then its answer.
+    var words: BrewOutput { BrewOutput(lines: (messages.lines + lines).trimmed, commands: messages.commands) }
 }
 
 extension BrewOutput {
-    init(lines: [String]) {
+    init(lines: [String], commands: [String] = []) {
         self.init()
         self.lines = lines
+        self.commands = commands
+    }
+
+    /// The same, knowing which command it is from.
+    func after(_ command: BrewCommand) -> BrewOutput {
+        var output = self
+        output.commands = [command.text]
+        return output
     }
 }
 

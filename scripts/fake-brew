@@ -139,8 +139,101 @@
 #   password-revert      once, and if that fails once more, to put things back
 #   password-stubborn    the same, and it doesn't stop in between when it is told to
 #   password-slow        once, for 30 seconds or for how many are in `sudo-step`. That part can't be stopped
+#
+# Going wrong in ways that people really meet, in the words of the real Homebrew. These work as the first
+# word in `case-<name>`, `uninstall-<name>` and `upgrade-<name>`, and in `update-case`, `outdated-case`,
+# `vulns-case`, `cleanup-case` and `installed-case`, which is for reading what is installed:
+#   disk-full, busy, dropped, not-saved, certificate, proxy, web-page, gone, server-trouble, github-limit,
+#   old-macos, needs-tools, not-writable, installer-fails, build-fails, private
+#   conflict:<name>, linked:<name>
+#                        something else that is installed is in the way. The last one is only noticed at
+#                        the end, so it is installed all the same
+# `private` is an error nobody has seen before, full of things that shouldn't be copied: the home folder,
+# the name of whoever is logged in and made-up passwords. With `dry-` in front of the word the dry run or
+# the preview fails instead.
 set -u
 here="$(dirname "$0")"
+
+# Prints what goes with one of the words above, and succeeds. Fails if it isn't one. problem <word> <name>
+problem() {
+    local name="${2:-something}" cache=/opt/homebrew/Library/Caches/Homebrew/downloads
+    case "$1" in
+        disk-full)
+            echo "Error: $name: Not enough disk space to extract:"
+            echo "  $cache/1234--$name.zip"
+            echo "Free up space on the filesystems containing these directories:"
+            echo "  /opt/homebrew/Caskroom/$name/2.0"
+            echo "Then try again." ;;
+        busy)
+            echo "Error: A \`brew upgrade\` process has already locked /opt/homebrew/var/homebrew/locks/$name.formula.lock."
+            echo "Please wait for it to finish or terminate it to continue." ;;
+        dropped)
+            echo "Error: Failed to download resource \"$name (2.0)\""
+            echo "Download failed: https://example.com/$name.zip"
+            echo "curl: (56) Recv failure: Connection reset by peer" ;;
+        not-saved)
+            echo "Error: Failed to download resource \"$name (2.0)\""
+            echo "Could not write download to $cache/1234--$name.zip.incomplete"
+            echo "Check that the destination has enough free disk space and is writable."
+            echo "curl: (23) Failure writing output to destination, passed 16384 returned 0" ;;
+        certificate)
+            echo "Error: Download failed: https://example.com/$name.zip"
+            echo "curl: (60) SSL certificate problem: unable to get local issuer certificate" ;;
+        proxy)
+            echo "Error: Download failed: https://example.com/$name.zip"
+            echo "curl: (5) Could not resolve proxy: proxy.example.com" ;;
+        web-page)
+            echo "Error: SHA-256 mismatch"
+            echo "Expected: 0a1b"
+            echo "  Actual: 2c3d"
+            echo "    File: $cache/1234--$name.zip"
+            echo "The start of the downloaded file is HTML/XML, not a binary." ;;
+        gone)
+            echo "Error: Download failed: https://example.com/$name.zip"
+            echo "curl: (22) The requested URL returned error: 404" ;;
+        server-trouble)
+            echo "Error: Download failed: https://example.com/$name.zip"
+            echo "curl: (22) The requested URL returned error: 503" ;;
+        github-limit)
+            echo "Error: GitHub API Error: API rate limit exceeded for 192.0.2.1."
+            echo "Rate limit exceeded for core resource (60 limit)."
+            echo "Try again in 23 minutes 10 seconds, or:"
+            echo "  Create a GitHub personal access token:" ;;
+        old-macos) echo "Error: $name: This cask does not run on macOS versions older than Yosemite." ;;
+        needs-tools)
+            echo "Error: The following formula cannot be installed from bottle and must be"
+            echo "built from source."
+            echo "  $name"
+            echo "Install the Command Line Tools:"
+            echo "  xcode-select --install" ;;
+        not-writable)
+            echo "Error: /opt/homebrew/Cellar is not writable. To fix this, run:"
+            echo "  sudo chown -R $(id -un) /opt/homebrew/Cellar" ;;
+        installer-fails)
+            echo "installer: Package name is $name"
+            echo "installer: The install failed. (The Installer encountered an error that caused the installation to fail. Contact the software manufacturer for assistance.)"
+            echo "Error: $name: Failure while executing; \`/usr/bin/sudo -u root -- /usr/sbin/installer\` exited with 1." ;;
+        build-fails)
+            echo "Last 3 lines from $HOME/Library/Logs/Homebrew/$name/01.make.log:"
+            echo "cc -c main.c"
+            echo "main.c:1:1: error: unknown type name 'nobody'"
+            echo "make: *** [all] Error 1" ;;
+        conflict:*) echo "Error: Cask '$name' conflicts with '${1#*:}'." ;;
+        linked:*)
+            echo "Error: Homebrew could not link $name into /opt/homebrew."
+            echo "Could not symlink bin/$name"
+            echo "Target /opt/homebrew/bin/$name"
+            echo "is a symlink belonging to ${1#*:}. You can unlink it:"
+            echo "  brew unlink ${1#*:}" ;;
+        private)
+            echo "Error: $name: something nobody has seen before in $HOME/Library/Caches/$name"
+            echo "It belongs to $(id -un), see file://$HOME/a%20file"
+            echo "Trying https://someone:made-up-password@example.com/$name.zip?token=made-up-token&version=2"
+            echo "With the proxy someone:made-up-password@proxy.example.com:8080"
+            echo "Authorization: Bearer made-up-token" ;;
+        *) return 1 ;;
+    esac >&2
+}
 
 # Adds something to `installed.json`. remember <--cask or --formula> <name>
 remember() {
@@ -300,6 +393,7 @@ install() {
 
     if [[ -n "$dry" ]]; then
         sleep "$(cat "$here/dry-delay" 2>/dev/null || echo 0)"
+        if [[ "$how" == dry-* ]] && problem "${how#dry-}" "$name"; then exit 1; fi
         case "$how" in
             garbled) echo "==> The plan"; echo "$name, and who knows what else"; exit 0 ;;
             nothing) echo "Warning: $name 1.0 is already installed and up-to-date." >&2; exit 0 ;;
@@ -343,6 +437,8 @@ install() {
     echo "==> Fetching downloads for: $name"
     sleep "$(cat "$here/install-delay" 2>/dev/null || echo 0)"
     while [[ -e "$here/install-hold" ]]; do sleep 0.05; done
+    if [[ "$how" == linked:* ]]; then remember "$kind" "$name"; fi
+    if problem "$how" "$name"; then exit 1; fi
     case "$how" in
         offline)
             echo "Error: Download failed: https://example.com/$name" >&2
@@ -521,6 +617,7 @@ uninstall() {
         if [[ -e "$here/uninstall-${name//\//_}" ]]; then read -r -a words <"$here/uninstall-${name//\//_}"; fi
         how="${words[0]}"
         if [[ -n "$dry" ]]; then
+            if [[ "$how" == dry-* ]] && problem "${how#dry-}" "$name"; then exit 1; fi
             if [[ "$how" == garbled ]]; then echo "==> The plan"; echo "$name, and who knows what else"; exit 0; fi
             if [[ "$kind" == --cask ]]; then echo "Would uninstall Cask ${name##*/}"
             else
@@ -533,6 +630,7 @@ uninstall() {
         elif [[ "$kind" == --cask ]]; then echo "==> Uninstalling Cask $name"
         else echo "Uninstalling /opt/homebrew/Cellar/$name/$(installed version "$kind" "$name")... (12 files, 1.6MB)"; fi
         sleep "$(cat "$here/uninstall-delay" 2>/dev/null || echo 0)"
+        if problem "$how" "$name"; then exit 1; fi
         case "$how" in
             slow)
                 trap 'echo "One sec, cleaning up..."; sleep 0.3; exit 130' INT
@@ -595,6 +693,7 @@ outdated_now() {
 
 # outdated --json=v2 [--greedy-auto-updates]
 outdated() {
+    if problem "$(cat "$here/outdated-case" 2>/dev/null)"; then exit 1; fi
     case "$(cat "$here/outdated-case" 2>/dev/null)" in
         garbled) echo '{"formulae": [{"name": "who knows"}], "casks": []}'; exit 0 ;;
         breaks) echo "Error: something nobody has seen before" >&2; exit 1 ;;
@@ -641,6 +740,7 @@ outdated() {
 
 update() {
     if [[ -e "$here/checks" ]]; then echo update >>"$here/checks"; fi
+    if problem "$(cat "$here/update-case" 2>/dev/null)" homebrew; then exit 1; fi
     case "$(cat "$here/update-case" 2>/dev/null)" in
         offline)
             echo "fatal: unable to access 'https://github.com/Homebrew/homebrew-core/': Could not resolve host: github.com" >&2
@@ -693,6 +793,7 @@ upgrade() {
         if [[ -z "$dry" ]]; then approve "$kind" "$name"
         elif unapproved "$kind" "$name"; then refuse_source "$kind" "$name"; exit 1; fi
         read -r -a words <<<"$(cat "$here/upgrade-${name//\//_}" 2>/dev/null || echo well)"
+        if [[ -n "$dry" && "${words[0]}" == dry-* ]] && problem "${words[0]#dry-}" "$name"; then exit 1; fi
         case "${words[0]}" in
             untrusted) echo "Error: Refusing to load formula $name from untrusted tap ${name%/*}." >&2; exit 1 ;;
             manual)
@@ -749,6 +850,7 @@ upgrade() {
         echo "==> Upgrading $name"
         echo "  $old -> $new"
         while [[ -e "$here/upgrade-hold-${name//\//_}" ]]; do sleep 0.05; done
+        if problem "$how" "$name"; then exit 1; fi
         case "$how" in
             offline)
                 echo "Error: Download failed: https://example.com/$name" >&2
@@ -876,6 +978,7 @@ vulns() {
     if [[ -e "$here/scans" ]]; then echo vulns >>"$here/scans"; fi
     local how answer status
     how="$(cat "$here/vulns-case" 2>/dev/null)"
+    if problem "$how"; then exit 1; fi
     case "$how" in
         silent) exit 1 ;;
         offline)
@@ -983,6 +1086,10 @@ cleanup() {
     esac
     if [[ -n "$dry" ]]; then sleep "$(cat "$here/dry-delay" 2>/dev/null || echo 0)"
     elif [[ -e "$here/cleanups" ]]; then echo "cleanup" >>"$here/cleanups"; fi
+    local how
+    how="$(cat "$here/cleanup-case" 2>/dev/null)"
+    if [[ -n "$dry" && "$how" == dry-* ]]; then how="${how#dry-}"; elif [[ -n "$dry" ]]; then how=""; fi
+    if problem "$how"; then exit 1; fi
     if [[ -z "${HOMEBREW_NO_AUTOREMOVE:-}" ]]; then
         if [[ -n "$dry" ]]; then autoremove --dry-run
         else for name in $(unneeded); do installed forget --formula "$name"; done; fi
@@ -1134,6 +1241,7 @@ case "${1:-}" in
             echo "Error: No available formula or cask with the name \"$name\"." >&2
             exit 1
         fi
+        if problem "$(cat "$here/installed-case" 2>/dev/null)"; then exit 1; fi
         answer="$(readable 2>/dev/null)" && found=yes || found=""
         if [[ -e "$here/reads" ]]; then echo read >>"$here/reads"; fi
         if [[ -z "$found" ]]; then echo "Error: nothing to read" >&2; exit 1; fi

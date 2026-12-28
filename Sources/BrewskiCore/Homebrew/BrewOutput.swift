@@ -9,6 +9,8 @@ public struct BrewOutput: Sendable {
     public internal(set) var unfinishedLine: String?
     /// How many of the oldest lines were let go to keep memory in check. Usually 0.
     public internal(set) var omittedLineCount = 0
+    /// What was run to get this, as someone would type it. Empty for a job, which knows that itself.
+    public internal(set) var commands: [String] = []
     /// Goes up whenever anything above changes.
     public internal(set) var revision = 0
 

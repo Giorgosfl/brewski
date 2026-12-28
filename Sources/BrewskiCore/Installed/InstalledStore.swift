@@ -9,7 +9,7 @@ public final class InstalledStore {
     /// `nil` until it has been read once. A read that fails leaves the last good answer here.
     public private(set) var contents: InstalledContents?
     /// Set while the last read failed, so `contents` is missing or may be out of date.
-    public private(set) var problem: InstalledProblem?
+    public private(set) var problem: Trouble?
     public private(set) var isRefreshing = false
     /// `true` from the moment a job ends until the list has been read again. Until then the job
     /// is over but its effect isn't in `contents` yet.

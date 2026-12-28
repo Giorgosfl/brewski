@@ -80,15 +80,14 @@ extension JobReport {
         }
         let isHere = approval == .missing || approval == .sourceIsGone
             ? "\(item.fullName) is not approved." : "Brewski couldn't check whether \(item.fullName) is approved."
-        let problem = result.outcome == .succeeded ? nil : BrewProblem(in: result.output)
         let reason: String? = switch result.outcome {
         case _ where hasChanged: "The source has changed since you were asked."
         case .succeeded: "Homebrew says it is done, but that isn't so."
-        case .failed: problem?.explanation ?? result.output.quote
+        case .failed, .couldNotStart: result.cause?.message
         case .cancelled: nil
-        case .couldNotStart(let message): "Homebrew couldn't be started: \(message)."
         }
-        self.init([reason, isHere].compactMap(\.self).joined(separator: " "), advice: problem?.advice)
+        self.init(
+            [reason, isHere].compactMap(\.self).joined(separator: " "), advice: result.cause?.advice, remedy: result.cause?.remedy)
     }
 
     /// What became of taking an approval back.
@@ -103,10 +102,10 @@ extension JobReport {
             let reason: String? = switch result.outcome {
             case .succeeded where approval == .wholeSource: "Everything from its source is approved."
             case .succeeded, .cancelled: nil
-            case .failed: BrewProblem(in: result.output)?.explanation ?? result.output.quote
-            case .couldNotStart(let message): "Homebrew couldn't be started: \(message)."
+            case .failed, .couldNotStart: result.cause?.message
             }
-            self.init([reason, isHere].compactMap(\.self).joined(separator: " "))
+            self.init(
+                [reason, isHere].compactMap(\.self).joined(separator: " "), advice: result.cause?.advice, remedy: result.cause?.remedy)
         }
     }
 }

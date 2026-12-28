@@ -62,30 +62,3 @@ struct ConfirmationSheet<Content: View>: View {
         .frame(width: 460)
     }
 }
-
-/// Homebrew's own words, out of the way until someone wants to read them.
-struct WordsOnDemand: View {
-    let words: BrewOutput
-
-    @ViewState private var isShown = false
-
-    var body: some View {
-        Button(isShown ? "Hide Details" : "Show Details") { isShown.toggle() }
-        if isShown { HomebrewWords(words: words) }
-    }
-}
-
-/// Homebrew's own words, for when Brewski has none or someone wants to know more.
-struct HomebrewWords: View {
-    let words: BrewOutput
-
-    var body: some View {
-        if words.isEmpty {
-            Text("Homebrew didn't say anything.").foregroundStyle(.secondary)
-        } else {
-            OutputTable(output: words, followsEnd: false)
-                .frame(height: min(200, max(56, CGFloat(words.lines.count) * 18 + 20)))
-                .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 6))
-        }
-    }
-}

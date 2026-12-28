@@ -46,15 +46,16 @@ extension JobReport {
                     : "Its settings and data are gone too, as far as Homebrew knows them.")
             }
         case .failed:
-            let problem = BrewProblem(in: result.output)
-            let reason = problem?.explanation ?? result.output.quote
-            if isDone {
-                sentences = [isHere, "But not everything went well.", reason]
+            let problem = result.problem
+            let reason = result.cause?.message ?? ""
+            if isGone, problem == .notInstalled {
+                // That is what was wanted, so it is no problem.
+                sentences = ["\(name) was already uninstalled."]
             } else {
-                sentences = [reason, isHere]
+                sentences = isDone ? [isHere, "But not everything went well.", reason] : [reason, isHere]
+                advice = result.cause?.advice
+                remedy = result.cause?.remedy
             }
-            advice = problem?.advice
-            remedy = problem?.remedy
         case .cancelled:
             sentences = if isDone {
                 [isHere, "It was already done when it was stopped."]
@@ -63,8 +64,9 @@ extension JobReport {
             } else {
                 [result.stoppedText, isHere]
             }
-        case .couldNotStart(let message):
-            sentences = ["Homebrew couldn't be started: \(message).", isHere]
+        case .couldNotStart:
+            sentences = [result.cause?.message ?? "", isHere]
+            advice = result.cause?.advice
         }
         // It had begun, and an app is taken apart in steps.
         if result.outcome != .succeeded, versionsLeft != nil, !isDone,
@@ -99,11 +101,12 @@ extension JobReport {
         let reason: String? = switch result.outcome {
         case .succeeded: nil
         case .cancelled: result.output.isEmpty ? nil : result.stoppedText
-        case .couldNotStart(let message): "Homebrew couldn't be started: \(message)."
-        case .failed: BrewProblem(in: result.output)?.explanation ?? result.output.quote
+        case .failed, .couldNotStart: result.cause?.message
         }
-        self.init([reason, gone.isEmpty ? nil : are(gone, "uninstalled"), are(left, "still here")]
-            .compactMap(\.self).joined(separator: " "))
+        self.init(
+            [reason, gone.isEmpty ? nil : are(gone, "uninstalled"), are(left, "still here")]
+                .compactMap(\.self).joined(separator: " "),
+            advice: result.cause?.advice, remedy: result.cause?.remedy)
     }
 }
 

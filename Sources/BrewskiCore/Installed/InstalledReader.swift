@@ -4,15 +4,17 @@ import Foundation
 struct InstalledReader: Sendable {
     let runner: BrewRunner
 
-    @concurrent func read() async throws(InstalledProblem) -> InstalledContents {
+    @concurrent func read() async throws(Trouble) -> InstalledContents {
         async let info = ask("info", "--installed", "--json=v2")
         async let toolList = ask("list", "--formula", "--versions")
         async let appList = ask("list", "--cask", "-1")
 
         let answer = await info
-        guard answer.outcome == .succeeded else { throw InstalledProblem(answer) }
+        guard answer.outcome == .succeeded else { throw Trouble(answer) }
         guard let decoded = try? InstalledDecoding.items(from: answer.data) else {
-            throw InstalledProblem(details: nil)
+            throw Trouble(
+                JobReport("Homebrew's answer about what is installed makes no sense to Brewski.", advice: Trouble.askAgain),
+                answer.words)
         }
         let folder = runner.executable.deletingLastPathComponent().deletingLastPathComponent().path
         let items = decoded.map { $0.with(item: $0.item.fillingIn(homebrewFolder: folder)) }
@@ -58,23 +60,5 @@ struct InstalledReader: Sendable {
             versions: versions,
             knowledge: .nothing
         )
-    }
-}
-
-/// Why what is installed couldn't be read.
-public struct InstalledProblem: Error, Hashable, Sendable {
-    /// What Homebrew or the system said about it, if anything.
-    public let details: String?
-
-    init(details: String?) {
-        self.details = details
-    }
-
-    fileprivate init(_ reading: BrewReading) {
-        if case .couldNotStart(let message) = reading.outcome {
-            details = message
-        } else {
-            details = reading.messages.lines.last { !$0.allSatisfy(\.isWhitespace) }
-        }
     }
 }

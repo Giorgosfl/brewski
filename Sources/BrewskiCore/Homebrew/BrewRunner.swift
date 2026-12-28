@@ -56,6 +56,8 @@ public struct BrewRunner: Hashable, Sendable {
             run.cancel()
         }
         let (data, isCutShort) = run.data
-        return BrewReading(outcome: result.outcome, data: data, isCutShort: isCutShort, messages: result.output)
+        var messages = result.output
+        messages.commands = [command.text]
+        return BrewReading(outcome: result.outcome, data: data, isCutShort: isCutShort, messages: messages)
     }
 }

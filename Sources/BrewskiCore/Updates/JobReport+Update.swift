@@ -46,11 +46,10 @@ extension JobReport {
                 sentences = ["Homebrew says it is done, but that isn't so.", isHere, "The details show what it did."]
             }
         case .failed:
-            let problem = BrewProblem(in: result.output)
-            let reason = problem?.explanation ?? result.output.quote
+            let reason = result.cause?.message ?? ""
             sentences = isUpdated ? [isHere, "But not everything went well.", reason] : [reason, isHere]
-            advice = problem?.advice
-            remedy = problem?.remedy
+            advice = result.cause?.advice
+            remedy = result.cause?.remedy
         case .cancelled:
             sentences = if isUpdated {
                 [isHere, "It was already done when it was stopped."]
@@ -59,8 +58,9 @@ extension JobReport {
             } else {
                 [result.stoppedText, isHere]
             }
-        case .couldNotStart(let message):
-            sentences = ["Homebrew couldn't be started: \(message).", isHere]
+        case .couldNotStart:
+            sentences = [result.cause?.message ?? "", isHere]
+            advice = result.cause?.advice
         }
 
         if !isUpdated, result.outcome != .succeeded, let damage = Self.damage(in: result) {
@@ -119,13 +119,12 @@ extension JobReport {
         case false?: "\(name) is not held."
         case nil: "Brewski couldn't check whether \(name) is held."
         }
-        let problem = result.outcome == .succeeded ? nil : BrewProblem(in: result.output)
+        let cause = result.cause
         let reason: String? = switch result.outcome {
         case .succeeded: isHeld == nil ? nil : "Homebrew says it is done, but that isn't so."
-        case .failed: problem?.explanation ?? result.output.quote
+        case .failed, .couldNotStart: cause?.message
         case .cancelled: "It was stopped."
-        case .couldNotStart(let message): "Homebrew couldn't be started: \(message)."
         }
-        self.init([reason, isHere].compactMap(\.self).joined(separator: " "), advice: problem?.advice, remedy: problem?.remedy)
+        self.init([reason, isHere].compactMap(\.self).joined(separator: " "), advice: cause?.advice, remedy: cause?.remedy)
     }
 }

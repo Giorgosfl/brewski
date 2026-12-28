@@ -30,10 +30,10 @@ private struct CleanupSheet: View {
                 ForEach(plan.consequences, id: \.self) { paragraph($0) }
                 PartList(sections: plan.groups.map(PartList.Section.init))
                 if check.warnings.isEmpty {
-                    WordsOnDemand(words: check.words)
+                    WordsOnDemand(title: plan.kind.title, words: check.words)
                 } else {
                     paragraph("Homebrew also says:")
-                    HomebrewWords(words: check.warnings)
+                    HomebrewWords(title: plan.kind.title, words: check.warnings)
                 }
             }
         }

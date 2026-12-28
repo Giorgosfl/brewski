@@ -17,7 +17,7 @@ public final class SecurityStore {
     /// `nil` when nothing is going on.
     public private(set) var activity: Activity?
     /// Set while the last scan failed. The result of the last one that worked is still in `report`.
-    public private(set) var problem: SecurityScanProblem?
+    public private(set) var problem: Trouble?
     /// The last scan that worked. Remembered.
     private var lastScan: SecurityScan?
 
@@ -140,61 +140,75 @@ public final class SecurityStore {
         await scanning?.value
     }
 
-    private func result(from runner: BrewRunner) async -> Result<SecurityScan, SecurityScanProblem> {
+    private func result(from runner: BrewRunner) async -> Result<SecurityScan, Trouble> {
         // Getting the newest list replaces files that the scan reads. That can take long, so this doesn't
         // simply wait for its end: stopping has to work at once.
         while queue.jobs.contains(where: { $0.isRoutine && $0.outcome == nil }), !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
         }
         await installed.refresh()
-        guard !Task.isCancelled, installed.problem == nil, let before = installed.contents else { return .failure(.installedUnknown) }
+        guard !Task.isCancelled, installed.problem == nil, let before = installed.contents else { return .failure(.installedUnknown(installed.problem)) }
         touched = Set([queue.current?.item].compactMap(\.self))
 
         let reading = await runner.read(.vulnerabilities)
-        guard !Task.isCancelled else { return .failure(SecurityScanProblem(reading)) }
-        guard let answer = SecurityAnswer(reading) else { return .failure(SecurityScanProblem(reading)) }
+        guard !Task.isCancelled else { return .failure(Trouble(scan: reading)) }
+        guard let answer = SecurityAnswer(reading) else { return .failure(Trouble(scan: reading)) }
 
         let date = now()
         if let current = queue.current?.item { touched.insert(current) }
         await installed.refresh()
-        guard installed.problem == nil, let after = installed.contents else { return .failure(.installedUnknown) }
+        guard installed.problem == nil, let after = installed.contents else { return .failure(.installedUnknown(installed.problem)) }
         return .success(SecurityScan(answer, date: date, before: before, after: after, touched: touched))
     }
 }
 
-/// Why a scan gave no result.
-public struct SecurityScanProblem: Error, Sendable {
-    public let report: JobReport
-    /// Everything Homebrew said about it.
-    public let words: BrewOutput
-
-    static let installedUnknown = SecurityScanProblem(
-        report: JobReport("Brewski couldn't see what is installed, so there is nothing to compare the result with."),
-        words: BrewOutput())
-
-    private init(report: JobReport, words: BrewOutput) {
-        self.report = report
-        self.words = words
+extension Trouble {
+    /// Why a scan gave no result.
+    fileprivate init(scan reading: BrewReading) {
+        let words = reading.messages
+        func says(_ text: String) -> Bool { words.lines.contains { $0.contains(text) } }
+        guard case .failed = reading.outcome else {
+            // It says that it went well, but this can't be read.
+            self = reading.outcome == .succeeded ? .scanMakesNoSense(words) : Trouble(reading)
+            return
+        }
+        if says("OSV API") {
+            // It is about another server than the one downloads come from.
+            switch BrewProblem(in: words) {
+            case .noConnection?, .connectionDropped?:
+                self.init(
+                    JobReport("Homebrew couldn't reach the online database.", advice: "Check your internet connection, then try again."),
+                    words)
+            case let problem? where problem == .connectionNotTrusted || problem == .proxy:
+                self.init(JobReport(problem), words)
+            default:
+                self.init(JobReport("The online database gave no usable answer.", advice: "Try again later."), words)
+            }
+        } else if says("Unknown command") {
+            self.init(
+                JobReport(
+                    "Homebrew on this Mac is too old for this check.", advice: "Check for updates first, then try again.",
+                    remedy: .checkForUpdates),
+                words)
+        } else if BrewProblem(in: words) == nil, words.mainError == nil || !reading.data.isEmpty {
+            self = .scanMakesNoSense(words)
+        } else {
+            self.init(reading)
+        }
     }
 
-    init(_ reading: BrewReading) {
-        words = reading.messages
-        if case .couldNotStart(let message) = reading.outcome {
-            report = JobReport("Homebrew couldn't be started: \(message).")
-        } else if words.lines.contains(where: { $0.contains(/OSV API request .+ failed \(curl exit (6|7|28|35|56)\)/) }) {
-            report = JobReport(
-                "Homebrew couldn't reach the online database.", advice: "Check your internet connection, then try again.")
-        } else if words.lines.contains(where: { $0.contains("OSV API") }) {
-            report = JobReport("The online database gave no usable answer.", advice: "Try again later.")
-        } else if words.lines.contains(where: { $0.contains("Unknown command") }) {
-            report = JobReport("Homebrew on this Mac is too old for this check.", advice: "Check for updates first, then try again.")
-        } else if let problem = BrewProblem(in: words) {
-            report = JobReport(problem.explanation, advice: problem.advice)
-        } else if words.mainError == nil || !reading.data.isEmpty {
-            report = JobReport("Homebrew's answer was incomplete, or makes no sense to Brewski.", advice: "Try again later.")
-        } else {
-            report = JobReport(words.quote)
-        }
+    private static func scanMakesNoSense(_ words: BrewOutput) -> Trouble {
+        Trouble(JobReport("Homebrew's answer was incomplete, or makes no sense to Brewski.", advice: "Try again later."), words)
+    }
+
+    /// - Parameter problem: With reading what is installed.
+    fileprivate static func installedUnknown(_ problem: Trouble?) -> Trouble {
+        Trouble(
+            JobReport(
+                "Brewski couldn't see what is installed, so there is nothing to compare the result with."
+                    + (problem.map { " \($0.report.message)" } ?? ""),
+                advice: problem?.report.advice ?? askAgain, remedy: problem?.report.remedy),
+            problem?.words ?? BrewOutput())
     }
 }
 

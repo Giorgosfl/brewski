@@ -167,7 +167,7 @@ public final class Updater {
                     start: { [weak self] in self?.ask(about: item.id) })
             ) { [self] result in
                 await installed.catchUp()
-                return finish(item, result, others: others, newExtras: newExtras, isStillOpen: turn.isStillOpen)
+                return finish(item, result, others: others, newExtras: newExtras, isStillOpen: turn.isStillOpen, command)
             } decide: { [openApps] in
                 // It may have been opened again while this waited.
                 turn.isStillOpen = openApps.mustQuitFirst(uses)
@@ -183,12 +183,12 @@ public final class Updater {
 
     /// Looks at what is really there now, and keeps the result.
     private func finish(
-        _ item: OutdatedItem, _ result: BrewResult, others: [ChangePart], newExtras: [ChangePart], isStillOpen: Bool
+        _ item: OutdatedItem, _ result: BrewResult, others: [ChangePart], newExtras: [ChangePart], isStillOpen: Bool, _ command: BrewCommand
     ) -> JobReport {
         if isStillOpen {
             let report = JobReport(stillOpen: item.item.displayName)
             results.append(UpdateResult(
-                item: item.item, oldVersion: item.oldVersion, versionNow: item.oldVersion, isUpdated: false, report: report))
+                item: item.item, oldVersion: item.oldVersion, versionNow: item.oldVersion, isUpdated: false, report: report, words: BrewOutput()))
             return report
         }
         // After a failed read the list is still the old one, which proves nothing.
@@ -213,7 +213,8 @@ public final class Updater {
                 oldVersion: item.oldVersion,
                 versionNow: now,
                 isUpdated: now != nil && now != item.oldVersion,
-                report: report
+                report: report,
+                words: result.output.after(command)
             ))
         }
         return report
