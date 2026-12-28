@@ -48,6 +48,9 @@ enum CatalogDecoding {
         case oldTokens = "old_tokens"
         case linkedKeg = "linked_keg"
         case installedOnRequest = "installed_on_request"
+        case runtimeDependencies = "runtime_dependencies"
+        case tap
+        case rubySourcePath = "ruby_source_path"
     }
 
     struct Cask: Decodable {
@@ -128,7 +131,8 @@ extension KeyedDecodingContainer where Key == CatalogDecoding.Key {
         return .init(
             reason: text(.deprecationReason),
             date: text(.deprecationDate),
-            replacement: replacement(cask: .deprecationReplacementCask, formula: .deprecationReplacementFormula)
+            replacement: replacement(cask: .deprecationReplacementCask, formula: .deprecationReplacementFormula),
+            plannedEnd: flag(.disabled) ? nil : text(.disableDate)
         )
     }
 

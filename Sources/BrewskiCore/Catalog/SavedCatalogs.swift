@@ -7,7 +7,7 @@ import Foundation
 struct SavedCatalogs {
     /// Raise this when `CatalogItem` or `CatalogDecoding` changes what it keeps. Otherwise the
     /// website keeps answering "unchanged" and people keep items saved by the older version.
-    static let format = 1
+    static let format = 2
 
     struct Copy {
         let snapshot: CatalogSnapshot

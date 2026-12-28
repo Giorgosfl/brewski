@@ -16,8 +16,23 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
     public let isExtra: Bool
     /// An app that gets new versions on its own, outside Homebrew.
     public let updatesItself: Bool
+    /// What has to be here for it to work. For a tool that is everything Homebrew wrote down when it
+    /// was installed, also what it only needs because something else it needs does.
+    public let needs: [CatalogItem.ID]
+    public let knowledge: Knowledge
     /// Names it had before.
     let oldNames: [String]
+
+    /// Where Homebrew has what it says about an item from.
+    public enum Knowledge: Hashable, Sendable {
+        /// From the list the item belongs to, as it should be.
+        case list
+        /// From what it kept when it installed the item, because no list it knows has it any more.
+        /// - Parameter isOfficial: Whether the item was installed from Homebrew's official list.
+        case ownCopy(isOfficial: Bool)
+        /// It couldn't say anything. Only the name is known.
+        case nothing
+    }
 
     public var id: CatalogItem.ID { item.id }
 
@@ -28,6 +43,8 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
         isHeld: Bool = false,
         isExtra: Bool = false,
         updatesItself: Bool = false,
+        needs: [CatalogItem.ID]? = nil,
+        knowledge: Knowledge = .list,
         oldNames: [String] = []
     ) {
         self.item = item
@@ -36,6 +53,8 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
         self.isHeld = isHeld
         self.isExtra = isExtra
         self.updatesItself = updatesItself
+        self.needs = needs ?? item.dependencies
+        self.knowledge = knowledge
         self.oldNames = oldNames
     }
 
