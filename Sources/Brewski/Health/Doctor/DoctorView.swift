@@ -35,7 +35,7 @@ struct DoctorView: View {
                     HomebrewPlaceView(homebrew: homebrew).card(padding: 16)
                 }
                 .padding(.trailing, Look.Space.trailing)
-                .padding(.top, 18)
+                .padding(.top, 4)
                 .padding(.bottom, 28)
             }
         }

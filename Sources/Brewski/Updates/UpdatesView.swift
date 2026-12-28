@@ -18,7 +18,7 @@ struct UpdatesView: View {
                 Button("Stop", action: updater.stop)
                     .disabled(updater.progress?.isStopping == true)
                     .help("Stop this update, and don't start the ones that wait")
-            } else if !updater.available.isEmpty {
+            } else if groups?.ready.isEmpty == false {
                 Button("Update All", action: updater.askAboutAll)
                     .buttonStyle(.look(.main, .sheet))
                     .disabled(Connection.shared.isOffline)
@@ -27,7 +27,7 @@ struct UpdatesView: View {
         } content: {
             if let groups, let installed = changes.installed.contents {
                 VStack(alignment: .leading, spacing: 0) {
-                    note.padding(.trailing, Look.Space.trailing).padding(.top, 14)
+                    note.padding(.trailing, Look.Space.trailing).padding(.bottom, 14)
                     table(groups, installed)
                 }
             } else if let problem = updates.readProblem ?? changes.installed.problem, !changes.installed.isRefreshing {
@@ -80,6 +80,9 @@ struct UpdatesView: View {
             case nil: groups.ready.append(item.item)
             }
         }
+        // What closes a serious hole goes first.
+        let urgent = Set(changes.security.report?.problems.filter { $0.worst >= .high }.map(\.id) ?? [])
+        groups.ready = groups.ready.filter { urgent.contains($0.id) } + groups.ready.filter { !urgent.contains($0.id) }
         groups.underWay = working + waiting
         groups.workingCount = working.count
         let listed = Set(items.map(\.id)).union(failed)
@@ -156,13 +159,11 @@ struct UpdatesView: View {
                     title: groups.unapproved.isEmpty ? "Everything is up to date" : "Everything that was checked is up to date",
                     message: "Brewski asked Homebrew \(date.inWords). Nothing newer is waiting."
                 ) { checkButton }
-                    .padding(.top, 16)
             } else {
                 StateCard(
                     tone: .unknown, symbol: "arrow.triangle.2.circlepath", title: "No updates found yet",
                     message: "Check for updates to get the newest list of versions."
                 ) { checkButton.buttonStyle(.look(.main, .sheet)) }
-                    .padding(.top, 16)
             }
         }
     }

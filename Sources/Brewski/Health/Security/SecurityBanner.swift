@@ -38,7 +38,6 @@ struct SecurityBanner: View {
                             .popover(isPresented: $showsAll) { all(problem) }
                     }
                 }
-                .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .contain)
         }
@@ -101,6 +100,5 @@ private struct VulnerabilityRow: View {
         .look(.body)
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
     }
 }

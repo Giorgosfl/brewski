@@ -24,7 +24,7 @@ struct HomebrewHelpPage: View {
                             HomebrewSteps(help: help, homebrew: homebrew, doctor: doctor)
                         }
                         .padding(.trailing, Look.Space.trailing)
-                        .padding(.top, 16)
+                        .padding(.top, 2)
                         .padding(.bottom, 28)
                     }
                 }
@@ -183,7 +183,7 @@ struct NumberedCard<Content: View, Buttons: View>: View {
                 .overlay { if !isMain { Circle().strokeBorder(isWarning ? Look.warning : Look.thirdText, lineWidth: 1.5) } }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
-                    words.frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
+                    words.frame(minWidth: 340, idealWidth: 340, maxWidth: .infinity, alignment: .leading)
                     button.fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 10) {

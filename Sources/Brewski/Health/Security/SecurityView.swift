@@ -16,7 +16,7 @@ struct SecurityView: View {
                 if security.activity == nil, security.problem == nil { checkButton("Check Again") }
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
-                    note(report).padding(.trailing, Look.Space.trailing).padding(.top, 14)
+                    note(report).padding(.trailing, Look.Space.trailing).padding(.bottom, 14)
                     table(report, installed)
                 }
             }
@@ -46,7 +46,6 @@ struct SecurityView: View {
                         }
                     }
                     .padding(.trailing, Look.Space.trailing)
-                    .padding(.top, 14)
                     .padding(.bottom, 28)
                 }
             }
@@ -183,7 +182,7 @@ struct SecurityView: View {
         var top = [TableBlock("coverage") { coverage(report) }]
         if security.activity != nil {
             top.insert(TableBlock("progress") {
-                SecurityProgress(security: security, toolCount: toolCount(installed)).padding(.vertical, 14)
+                SecurityProgress(security: security, toolCount: toolCount(installed)).padding(.bottom, 14)
             }, at: 0)
         }
         if let worst {
@@ -255,7 +254,6 @@ struct SecurityView: View {
                 .init(fill: .unknown, share: Double(unchecked), count: unchecked, title: "not checked"),
             ])
         }
-        .padding(.top, 14)
     }
 }
 
@@ -393,7 +391,7 @@ private struct SecurityCard: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 18) {
                 ItemIcon(item, size: 52)
-                words.frame(minWidth: 380, maxWidth: .infinity, alignment: .leading)
+                words.frame(minWidth: 380, idealWidth: 380, maxWidth: .infinity, alignment: .leading)
                 buttons
             }
             HStack(alignment: .top, spacing: 16) {

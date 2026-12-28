@@ -50,7 +50,7 @@ struct CleanupView: View {
 
     private var title: String {
         if homebrew.runner == nil { return "Clean up" }
-        if leftovers.isEmpty, !results.isEmpty {
+        if !results.isEmpty {
             let freed = results.compactMap(\.freedBytes).reduce(0, +)
             if freed > 0 { return "Freed about \(freed.asSize)" }
             if results.contains(where: { !$0.removed.isEmpty }) { return "Cleaned up" }
@@ -63,6 +63,9 @@ struct CleanupView: View {
 
     private var subtitle: String {
         if cleaner.isLooking { return "Clean up · Looking at what Homebrew left behind…" }
+        if !results.isEmpty, !leftovers.isEmpty {
+            return "Clean up · \(bytes.map { "About \($0.asSize) more" } ?? "More") can go. Nothing is removed until you say so."
+        }
         return leftovers.isEmpty
             ? "Clean up · What Homebrew left behind" : "Clean up · This is only a preview. Nothing is removed until you say so."
     }
@@ -112,7 +115,7 @@ struct CleanupView: View {
         }
         let groups = Group.all(leftovers)
         if !groups.isEmpty {
-            sections.append(.init(blocks: [TableBlock("overview") { overview(groups) }]))
+            sections.append(.init(blocks: [TableBlock("overview") { overview(groups).padding(.top, results.isEmpty ? 0 : 24) }]))
             sections += self.groups(of: leftovers, .planned)
         }
         return sections
@@ -148,18 +151,33 @@ struct CleanupView: View {
             Tiles(minWidth: 170) {
                 ForEach(groups) { group in
                     Tile {
-                        HStack(alignment: .top) {
-                            Text(group.size).look(.heading).monospacedDigit()
-                            Spacer(minLength: 0)
-                            if group.kind == .tool { button(.tools) }
+                        if group.kind == .tool {
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .top, spacing: 8) {
+                                    words(group).frame(maxWidth: .infinity, alignment: .leading)
+                                    button(.tools)
+                                }
+                                .frame(minWidth: 230, idealWidth: 230)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    words(group)
+                                    button(.tools)
+                                }
+                            }
+                        } else {
+                            words(group)
                         }
-                        Text(group.title).look(.description).fontWeight(.semibold)
-                        Text(group.explanation).look(.description).foregroundStyle(Look.secondText)
                     }
                 }
             }
         }
-        .padding(.top, 14)
+    }
+
+    private func words(_ group: Group) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(group.size).look(.heading).monospacedDigit()
+            Text(group.title).look(.description).fontWeight(.semibold)
+            Text(group.explanation).look(.description).foregroundStyle(Look.secondText)
+        }
     }
 
     /// When it couldn't be found out what would go.
@@ -179,7 +197,7 @@ struct CleanupView: View {
                         WordsButton(title: kind.title, words: words).buttonStyle(.look())
                     }
                 }
-                .padding(.top, 14)
+                .padding(.bottom, 14)
             }
         case .failed(let report, let words):
             return TableBlock("failed \(kind)") {
@@ -198,7 +216,7 @@ struct CleanupView: View {
                         .buttonStyle(.look())
                     }
                 }
-                .padding(.top, 14)
+                .padding(.bottom, 14)
             }
         }
     }
@@ -214,7 +232,7 @@ struct CleanupView: View {
                 }
                 Button("Close") { cleaner.clearResult(of: result.kind) }
             }
-            .padding(.top, 14)
+            .padding(.bottom, 14)
         }
     }
 }

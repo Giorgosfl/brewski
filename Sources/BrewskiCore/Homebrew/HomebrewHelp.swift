@@ -146,7 +146,7 @@ public struct HomebrewHelp: Hashable, Sendable {
         case .error(let said):
             let cause = Self.cause(said)
             self.init(
-                label: "Homebrew isn't working",
+                label: "Homebrew is broken",
                 title: "Homebrew is here, but it isn't working",
                 message: (cause?.message ?? "Brewski asked for its version and got an error.")
                     + " What you installed is still there.",
@@ -156,7 +156,7 @@ public struct HomebrewHelp: Hashable, Sendable {
             )
         case .couldNotStart(let message):
             self.init(
-                label: "Homebrew isn't working",
+                label: "Homebrew is broken",
                 title: "Homebrew is here, but macOS can't start it",
                 message: "What you installed is still there. macOS says: \(message).",
                 steps: [Self.repair, Self.again],
@@ -164,7 +164,7 @@ public struct HomebrewHelp: Hashable, Sendable {
             )
         case .notHomebrew(let said):
             self.init(
-                label: "Homebrew isn't working",
+                label: "Homebrew is broken",
                 title: "This doesn't look like Homebrew",
                 message: "There is a program called “brew” in Homebrew's place, but it doesn't answer the way Homebrew does. "
                     + "Brewski doesn't use it for anything else.",

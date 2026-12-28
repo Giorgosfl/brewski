@@ -42,7 +42,7 @@ struct ItemCard<Status: View, Message: View, Buttons: View>: View {
             }
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .bottom, spacing: 24) {
-                    words.frame(minWidth: 320, maxWidth: .infinity, alignment: .leading)
+                    words.frame(minWidth: 420, idealWidth: 420, maxWidth: .infinity, alignment: .leading)
                     row
                 }
                 VStack(alignment: .leading, spacing: 12) {

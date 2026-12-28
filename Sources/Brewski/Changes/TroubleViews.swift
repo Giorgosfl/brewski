@@ -45,7 +45,7 @@ struct TroubleNote: View {
         NoteBox(tone: .warning, symbol: "exclamationmark.triangle") {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 16) {
-                    message.frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
+                    message.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
                     buttons.fixedSize()
                 }
                 VStack(alignment: .leading, spacing: 10) {

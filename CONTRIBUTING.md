@@ -24,6 +24,9 @@ Everything the window is made of is in `Sources/Brewski/Look/`. Use those parts,
 | `ItemIcon` | The picture of an item: its own icon if the app is on this Mac, otherwise its bottle cap. The colour comes from the name and never changes. |
 | `StatusLabel`, `HeaderChip`, `CountBadge`, `LevelBadge` | States and facts, always a sign and a word, never only a colour. |
 | `SectionTitle`, `.card()`, `NoteBox`, `DetailGroup` with `DetailLine`, `EmptyState` | The parts of a page. |
+| `SectionPage` | A section with a plain title: Installed, Updates and Health. What is below the title scrolls. |
+| `ItemCard`, `StateCard`, `Tiles` with `Tile` | An item with something to say about it, one thing that matters more than the rest, and facts beside each other. |
+| `ShareBar`, `LookSwitch` | What part of the whole is what, and a switch. Not checked is always hatched, never a colour. |
 | `HeaderBackground` | The coloured header. White reads on all of it. |
 | `.glass(corner:)`, `GlassGroup`, `Segments` | What floats over the content, and only that. Plain on macOS 15 and with Reduce Transparency. |
 | `Pour`, `PouringTube` | How far something is, or that something is going on. They stand still with Reduce Motion. |
@@ -44,7 +47,7 @@ To see the other versions in a debug build: `BREWSKI_NO_GLASS=1` is the plain on
 - `PickOfTheWeek` has the list of picks. They are written by hand and take turns, one a week.
 - `SearchModel.run(over:)` runs again when the text, the filter or `revision` changes, and the run before is cancelled.
 - `ListPage` is the whole list, a group or the results. `CatalogTable` makes only the rows on screen. It stays alive under the page of an item, so going back finds it as it was.
-- `ItemPage` is the page of an item in Browse. `ItemDetailView` is the same beside a list, in Installed and Updates.
+- `ItemPage` is the page of an item in Browse. Every list in the app leads there. `Navigation.open` remembers the section it came from, and Back returns to it.
 
 ## Shared types
 
@@ -155,7 +158,7 @@ case .installed(let it):
 - The token of something from an unofficial source has the source in it: `someone/tools/thing`. Commands accept that.
 - Homebrew leaves items it can't load out of `info --installed`, such as those from a [source that isn't approved](#unofficial-sources). The store adds them from `brew list`, with little more than a name. `it.source` says where something comes from and whether that is approved.
 - `looksLike(version:)` is only for display. Go by `brew outdated` to know whether there is an update.
-- Lists of items use `CatalogTable`, which only makes the rows on screen. It takes sections with or without a title.
+- Lists of items use `CatalogTable`, which only makes the rows on screen. It takes sections with or without a title, and a `TableBlock` for anything in between that isn't a row. Give a block a height if there can be many. `CatalogRow.Purpose` says what a row is for.
 
 To pretend that things are installed, see the top of `scripts/fake-brew`. In a folder with a link to it as `brew` and an `installed.json`, this shows them. The Try menu can then switch to the `installed.json` in the folder `next`:
 
@@ -216,13 +219,12 @@ To try it, put things with `deprecated`, `disabled` and the fields next to those
 
 ## Adding something to Health
 
-Add a case to `HealthArea` and a view to `HealthView`. The switch between the areas appears by itself. The lists are a `CatalogTable` whose sections have their own `purpose`, so only the rows on screen are made. These parts are for every area:
+Add a case to `HealthArea` and a view to `HealthView`. The switch between the areas appears by itself. The lists are a `CatalogTable` whose sections have their own `purpose` or are made of blocks, so only the rows on screen are made. These parts are for every area:
 
 | | |
 | --- | --- |
 | `InstalledUnknownView` | For when nobody knows what is installed. Say what can't be told without it. |
-| `HealthDetailHeader` | The top of a details page: name, kind, a badge and the version that is here. |
-| `BadgeLabel` | A badge, always with a symbol and a word. |
+| `ItemCard`, `StateCard`, `Tiles` | See [The look](#the-look). |
 
 **Health only has a number in the sidebar after a security check found something.** What is being phased out can stay for months with nothing to do, so that never counts. Without a check, or when it found nothing, there is no number and no word: that would seem to say that all is well. `SecuritySummary` decides.
 
@@ -242,9 +244,8 @@ These parts are meant for every kind of change. The logic is in `Sources/Brewski
 | `JobReport` | What became of a job, in plain words. Give `queue.add` a `report` closure and the activity area shows it. |
 | `ConfirmationSheet` | The question before anything changes. `.confirmRemoval` is for what can't be undone: Return doesn't confirm it. `.close` is for a sheet that asks nothing. |
 | `WordsOnDemand`, `HomebrewWords` | What Homebrew said, with a Copy button. The first one shows it after a click. |
-| `Trouble` | A problem with something that isn't a job: what to say, and everything Homebrew said. `TroubleNote` shows it below a list, `TroubleView` in the place of one. |
+| `Trouble` | A problem with something that isn't a job: what to say, and everything Homebrew said. `TroubleNote` shows it above a list, `TroubleView` in the place of one. `WordsButton` shows only what Homebrew said. |
 | `PartList` | The list in such a question, in one or more groups. Takes `ChangePart`s, or any `Row`. Only the rows on screen are made. |
-| `RowTable` | The same groups and rows, filling a whole area instead of a sheet. For lists of things that aren't in the catalog. Those that are use `CatalogTable`. |
 | `BusyMark` | Waiting, Working and so on, instead of a button. |
 | `Remedy` | What Brewski can do about a problem: open a page in System Settings, look at a source, go to Cleanup, check for updates, or ask whether to uninstall what is in the way. `RemedyButton` shows it, next to Try Again. It never does something that can't be undone without the usual question. |
 | `SlowNote` | Goes next to every spinner that waits for Homebrew. After 30 seconds it says that this takes long. |

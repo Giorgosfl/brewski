@@ -80,6 +80,8 @@ struct CatalogTable: NSViewRepresentable {
         let scrollView = NSScrollView()
         scrollView.documentView = table
         scrollView.hasVerticalScroller = true
+        // Otherwise a list that fits is wider than one that doesn't, and nothing is in line any more.
+        if purpose != .browse { scrollView.autohidesScrollers = false }
         scrollView.drawsBackground = false
         context.coordinator.watchSize(of: scrollView)
         return scrollView
@@ -544,7 +546,7 @@ private final class TitleCell: NSTableCellView {
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: 15, weight: .bold)
         label.textColor = Look.nsColor(\.text)
-        textField = label
+        // Not as `textField`: a table gives those in its titles a small font of its own.
         let second = NSTextField(labelWithString: note ?? "")
         second.font = .systemFont(ofSize: 13)
         second.textColor = Look.nsColor(\.thirdText)

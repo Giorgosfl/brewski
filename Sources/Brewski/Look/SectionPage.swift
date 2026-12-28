@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// A section of the window with a plain title: Installed, Updates and Health. The title and its buttons
@@ -23,7 +24,7 @@ struct SectionPage<Buttons: View, Content: View>: View {
                 HStack(spacing: 8) { buttons }.buttonStyle(.look(.quiet, .sheet)).layoutPriority(1)
             }
             .padding(.trailing, Look.Space.trailing)
-            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 14)
         }
         .padding(.top, Look.Space.top + 4)
         .padding(.leading, Look.Space.content)
@@ -39,7 +40,10 @@ extension SectionPage where Buttons == EmptyView {
 extension View {
     /// Puts a list in line with the title of the page. Its rows stick out a little, for the colour under the pointer.
     func listInPage() -> some View {
-        padding(.leading, -CatalogRow.inset).padding(.trailing, Look.Space.trailing - CatalogRow.inset)
+        // Some people always have a scroll bar, and then it is beside the rows.
+        let bar = NSScroller.preferredScrollerStyle == .legacy
+            ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+        return padding(.leading, -CatalogRow.inset).padding(.trailing, max(0, Look.Space.trailing - CatalogRow.inset - bar))
     }
 }
 
@@ -87,7 +91,7 @@ struct StateCard<Buttons: View>: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 18) {
                 sign
-                words.frame(minWidth: 300, maxWidth: .infinity, alignment: .leading)
+                words.frame(minWidth: 380, idealWidth: 380, maxWidth: .infinity, alignment: .leading)
                 row
             }
             HStack(alignment: .top, spacing: 18) {
@@ -157,7 +161,7 @@ struct Tiles<Content: View>: View {
     var body: some View {
         Group(subviews: content) { tiles in
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { ForEach(tiles) { $0.frame(minWidth: minWidth, maxWidth: .infinity) } }
+                HStack(spacing: 12) { ForEach(tiles) { $0.frame(minWidth: minWidth, idealWidth: minWidth, maxWidth: .infinity) } }
                     .fixedSize(horizontal: false, vertical: true)
                 VStack(spacing: 12) { ForEach(tiles) { $0 } }
             }

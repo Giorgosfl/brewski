@@ -16,7 +16,7 @@ struct PhasingOutView: View {
         if let report = changes.phasingOut.report, !report.isEmpty || isCurrent {
             SectionPage(title: title(report), subtitle: subtitle(report)) {
                 VStack(alignment: .leading, spacing: 0) {
-                    note(report).padding(.trailing, Look.Space.trailing).padding(.top, 14)
+                    note(report).padding(.trailing, Look.Space.trailing).padding(.bottom, 14)
                     if report.isEmpty {
                         nothingFound(report).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
@@ -88,7 +88,6 @@ struct PhasingOutView: View {
             open: list.open
         )
         .listInPage()
-        .padding(.top, 14)
     }
 
     private func card(_ entry: PhasingOutReport.Entry) -> TableBlock {

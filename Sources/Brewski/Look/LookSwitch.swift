@@ -24,12 +24,13 @@ struct LookSwitch: ToggleStyle {
                                 .padding(2.5)
                         }
                         .frame(width: 38, height: 22)
+                        // Only the switch, so that what it says stays readable.
+                        .opacity(isEnabled ? 1 : 0.45)
                         .animation(reducesMotion ? nil : .easeOut(duration: 0.15), value: isOn)
                 }
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .opacity(isEnabled ? 1 : 0.45)
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
             }

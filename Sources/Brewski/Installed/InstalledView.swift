@@ -28,7 +28,7 @@ struct InstalledView: View {
                             title: "Check what is installed", trouble: problem, isBusy: installed.isRefreshing,
                             tryAgain: { installed.startRefresh() })
                             .padding(.trailing, Look.Space.trailing)
-                            .padding(.top, 14)
+                            .padding(.bottom, 14)
                     }
                     self.contents(contents)
                 }
