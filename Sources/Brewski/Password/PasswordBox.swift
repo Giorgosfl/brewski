@@ -33,13 +33,18 @@ import SwiftUI
     }
 
     private func show(_ request: PasswordRequest, of job: BrewJob) {
-        let view = PasswordView(words: request.words(for: job.title, user: NSFullUserName())) { secret in
+        let view = PasswordView(words: request.words(for: job.title, user: NSFullUserName()), mark: SheetMark(job, badge: "lock")) { secret in
             job.answer(request.id, with: secret)
         } cancel: { [queue] in
             queue.cancel(job)
         }
-        let box = NSWindow(contentViewController: NSHostingController(rootView: view))
+        let content = NSHostingController(rootView: view)
+        // A sheet has no title bar, so don't leave room for one.
+        content.safeAreaRegions = []
+        let box = NSWindow(contentViewController: content)
         box.styleMask = [.titled]
+        // It sizes itself before it knows how wide it is, and then text that needs more lines gets squeezed.
+        box.setContentSize(content.sizeThatFits(in: NSSize(width: PasswordView.width, height: 2000)))
         box.title = "Brewski"
         box.isReleasedWhenClosed = false
         // Quitting has its own question about what is still running.
@@ -71,7 +76,10 @@ import SwiftUI
 }
 
 private struct PasswordView: View {
+    static let width: CGFloat = 480
+
     let words: PasswordRequest.Words
+    let mark: SheetMark
     let answer: (Secret) -> Void
     let cancel: () -> Void
 
@@ -79,17 +87,32 @@ private struct PasswordView: View {
     @ViewState private var isEmpty = true
 
     var body: some View {
-        ConfirmationSheet(title: words.title, action: action, cancel: cancel) {
-            VStack(alignment: .leading, spacing: 12) {
-                paragraph(words.explanation)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(words.label).accessibilityHidden(true)
-                    PasswordField(label: words.label, reference: field, isEmpty: $isEmpty, submit: submit)
+        ConfirmationSheet(
+            mark: mark, title: words.title, subtitle: Text(words.explanation), note: words.cancelling, width: Self.width,
+            action: action, cancel: cancel
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 6) {
+                    SheetLabel(title: words.label).accessibilityHidden(true)
+                    PasswordField(label: words.label, placeholder: words.hint == nil ? nil : "Password", reference: field, isEmpty: $isEmpty, submit: submit)
+                        .padding(.horizontal, 12)
+                        .frame(height: 38)
+                        .background { frame.fill(Look.background) }
+                        .overlay { frame.strokeBorder(ringColor, lineWidth: 1.5) }
+                        .background { frame.inset(by: -3).fill(ringColor.opacity(0.28)) }
                     if let problem = words.problem {
-                        paragraph(problem).foregroundStyle(.red)
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Image(systemName: "exclamationmark.octagon").accessibilityHidden(true)
+                            Text(problem).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(Look.bad)
                     }
                 }
-                paragraph(words.promise).font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 7) {
+                    SheetLine(symbol: "lock", text: words.promise)
+                    if let hint = words.hint { SheetLine(text: hint) }
+                }
             }
         }
         .onAppear {
@@ -104,9 +127,10 @@ private struct PasswordView: View {
         answer(secret)
     }
 
-    private func paragraph(_ text: String) -> some View {
-        Text(text).fixedSize(horizontal: false, vertical: true)
-    }
+    private let frame = RoundedRectangle(cornerRadius: Look.Corner.field)
+
+    /// Always there: nothing else in the box takes what is typed.
+    private var ringColor: Color { words.problem == nil ? Look.link : Look.bad }
 }
 
 /// The field that is typed in. Not `SecureField`, which keeps what is typed as text in the state of the
@@ -137,6 +161,7 @@ private struct PasswordField: NSViewRepresentable {
     }
 
     let label: String
+    let placeholder: String?
     let reference: Reference
     @Binding var isEmpty: Bool
     let submit: () -> Void
@@ -151,6 +176,12 @@ private struct PasswordField: NSViewRepresentable {
         field.contentType = nil
         field.isAutomaticTextCompletionEnabled = false
         field.setAccessibilityLabel(label)
+        // What is around it is drawn by `PasswordView`.
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = .systemFont(ofSize: 15)
+        field.placeholderString = placeholder
         reference.field = field
         return field
     }
@@ -171,5 +202,16 @@ private struct PasswordField: NSViewRepresentable {
         @objc func changed() { parent.isEmpty = parent.reference.field?.stringValue.isEmpty ?? true }
 
         @objc func pressedReturn() { parent.submit() }
+    }
+}
+
+extension SheetMark {
+    /// What a job is about.
+    fileprivate init(_ job: BrewJob, badge: String) {
+        if let id = job.item {
+            self.init(CatalogItem(kind: id.kind, token: id.token, displayName: JobTitle(job.title).name ?? id.token), badge: badge)
+        } else {
+            self.init(symbol: badge)
+        }
     }
 }
