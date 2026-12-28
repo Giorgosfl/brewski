@@ -86,7 +86,7 @@ import Testing
         let report = report(
             .failed(exitCode: 1), output("sudo: a password is required", "Error: Keg: Failure"), isInstalled: false)
         #expect(report.message
-            == "This needs the admin password, and Brewski can't ask for that yet. Keg was not installed.")
+            == "This needs the admin password, but Brewski couldn't ask for it. Keg was not installed.")
     }
 
     @Test func anAppThatIsInTheWay() {

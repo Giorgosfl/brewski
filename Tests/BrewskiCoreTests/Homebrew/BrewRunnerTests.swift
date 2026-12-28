@@ -67,15 +67,26 @@ import Testing
     @Test func environmentIsMadeForAnApp() {
         let full = BrewCommand([], environment: ["SUDO_ASKPASS": "/helper", "HOMEBREW_NO_COLOR": "0"]).fullEnvironment(
             for: URL(filePath: "/opt/homebrew/bin/brew"),
+            passwordProgram: "/ours",
             inherited: ["PATH": "/somewhere", "USER": "me", "HOMEBREW_PATH": "/old", "HOMEBREW_COLOR": "1"]
         )
         #expect(full["PATH"] == "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin")
         #expect(full["USER"] == "me")
         #expect(full["HOME"] == NSHomeDirectory())
-        #expect(full["SUDO_ASKPASS"] == "/helper")
+        #expect(full["SUDO_ASKPASS"] == "/ours")
         #expect(full["HOMEBREW_NO_COLOR"] == "1")
         #expect(full["HOMEBREW_COLOR"] == nil)
         #expect(full["HOMEBREW_PATH"] == nil)
+    }
+
+    /// Whoever started Brewski may have one set, and a command could be made with one by mistake.
+    @Test func nothingGetsAPasswordProgramByItself() async {
+        let command = BrewCommand(["environment"], environment: ["SUDO_ASKPASS": "/helper"])
+        #expect(command.fullEnvironment(
+            for: URL(filePath: "/opt/homebrew/bin/brew"), inherited: ["SUDO_ASKPASS": "/other"])["SUDO_ASKPASS"] == nil)
+        #expect(await !runner.run(command).output.text.contains("SUDO_ASKPASS"))
+        let reading = await runner.read(command)
+        #expect(!String(decoding: reading.data, as: UTF8.self).contains("SUDO_ASKPASS"))
     }
 
     // MARK: Output
