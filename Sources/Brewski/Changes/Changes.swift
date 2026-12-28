@@ -14,6 +14,8 @@ struct Changes {
     let updater: Updater
     /// Changes nothing, but what it says is about the same items, and everything that shows those needs it.
     let security: SecurityStore
+    /// The same goes for this one.
+    let phasingOut: PhasingOutStore
 
     /// What is happening to an item right now, whatever kind of job it is.
     func activity(of id: CatalogItem.ID) -> ItemActivity? {

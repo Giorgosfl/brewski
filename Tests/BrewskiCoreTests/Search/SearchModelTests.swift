@@ -30,6 +30,53 @@ import Testing
         #expect(model.results == [])
     }
 
+    // MARK: Opening an item from elsewhere
+
+    @Test func revealingEmptiesASearchThatHidesIt() async {
+        let model = SearchModel()
+        model.text = "firefox"
+        model.filter = .apps
+        await model.run(over: items)
+        #expect(model.isHiding(SampleCatalog.git.id))
+
+        model.reveal(SampleCatalog.git.id)
+        #expect(model.text.isEmpty)
+        #expect(model.filter == .all)
+        // The results are still those of before, which says nothing about the new question.
+        #expect(!model.isHiding(SampleCatalog.git.id))
+        await model.run(over: items)
+        #expect(model.results?.contains(SampleCatalog.git) == true)
+    }
+
+    @Test func revealingLeavesASearchThatShowsIt() async {
+        let model = SearchModel()
+        model.text = "firefox"
+        model.filter = .apps
+        await model.run(over: items)
+        model.reveal(SampleCatalog.firefox.id)
+        #expect(model.text == "firefox")
+        #expect(model.filter == .apps)
+    }
+
+    @Test func revealingKeepsAFilterThatFits() async {
+        let model = SearchModel()
+        model.text = "git"
+        model.filter = .apps
+        await model.run(over: items)
+        model.reveal(SampleCatalog.firefox.id)
+        #expect(model.text.isEmpty)
+        #expect(model.filter == .apps)
+    }
+
+    /// Typed, but not looked up yet: then there is no telling whether it would be in there.
+    @Test func revealingWhileSomeoneTypes() async {
+        let model = SearchModel()
+        await model.run(over: items)
+        model.text = "wget"
+        model.reveal(SampleCatalog.firefox.id)
+        #expect(model.text.isEmpty)
+    }
+
     @Test func countsWhatTheFilterHides() async {
         let model = SearchModel()
         model.text = "firefox"

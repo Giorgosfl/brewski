@@ -34,6 +34,23 @@ public final class SearchModel {
     public private(set) var outcome: Outcome?
     public var results: [CatalogItem]? { outcome?.items }
 
+    /// Makes sure that an item is in the results, for opening it from somewhere else. Empties the
+    /// search box or widens the filter only if they are what hides it.
+    public func reveal(_ id: CatalogItem.ID) {
+        if isUpToDate, let results, results.contains(where: { $0.id == id }) { return }
+        text = ""
+        if !filter.includes(id.kind) { filter = .all }
+    }
+
+    /// Whether the search has left this item out. `false` as long as the results are still about an
+    /// earlier text or filter: then there is no telling.
+    public func isHiding(_ id: CatalogItem.ID) -> Bool {
+        guard isUpToDate, let results else { return false }
+        return !results.contains { $0.id == id }
+    }
+
+    private var isUpToDate: Bool { outcome?.text == text && outcome?.filter == filter }
+
     typealias Find = @Sendable (CatalogSearch, String, CatalogFilter) async throws -> [CatalogItem]
 
     typealias Pause = @Sendable () async throws -> Void

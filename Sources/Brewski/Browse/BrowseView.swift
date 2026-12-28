@@ -7,6 +7,7 @@ struct BrowseView: View {
     let catalog: CatalogStore
     let changes: Changes
     let search: SearchModel
+    let navigation: Navigation
 
     @ViewState private var selection: CatalogItem.ID?
 
@@ -31,14 +32,17 @@ struct BrowseView: View {
             guard !Task.isCancelled else { return }
             closeDetailsIfNotListed()
         }
+        // Something elsewhere asked for a page, maybe before this view was there.
+        .onChange(of: navigation.requested, initial: true) { _, requested in
+            guard let requested else { return }
+            selection = requested
+            navigation.requested = nil
+        }
     }
 
     /// The details belong to the highlighted row, so they close when a search or filter hides it.
     private func closeDetailsIfNotListed() {
-        guard let selection, let results = search.results else { return }
-        if !results.contains(where: { $0.id == selection }) {
-            self.selection = nil
-        }
+        if let selection, search.isHiding(selection) { self.selection = nil }
     }
 
     @ViewBuilder private var listSide: some View {
