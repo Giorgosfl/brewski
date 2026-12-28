@@ -74,6 +74,7 @@ case .couldNotStart(let message): break
 
 - `queue.job(for: item.id)` is the running or waiting job for an item. Use it to show progress in a row and to avoid adding the same thing twice.
 - `queue.cancel(job)` works for running and waiting jobs. A command that finished anyway reports `.succeeded`.
+- `decide:` is for a job that has to look once more at the last moment. It runs when it is the job's turn and gives the command, or `nil` to leave it. The job then ends as cancelled, without output. Only read in there.
 
 **Commands that only read use the runner directly**, at any time. Cancelling the task stops them. `read` keeps JSON apart from warnings; `run` gives the text.
 
@@ -190,7 +191,7 @@ Add a case to `HealthArea` and a view to `HealthView`. The switch between the ar
 
 ## Changing something
 
-`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed, what is outdated, the known security problems, what is being phased out, the `Installer`, the `Uninstaller` and the `Updater`. A new kind of change gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
+`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed, what is outdated, the known security problems, what is being phased out, the `Installer`, the `Uninstaller`, the `Updater` and the `Cleaner`. A new kind of change gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
 
 These parts are meant for every kind of change. The logic is in `Sources/BrewskiCore/Changes/`, the views are in `Sources/Brewski/Changes/`:
 
@@ -200,10 +201,11 @@ These parts are meant for every kind of change. The logic is in `Sources/Brewski
 | `DryRun` | Reads what `install` and `upgrade` print with `--dry-run`. `nil` if there is anything in it that it doesn't know. `uninstall` prints something else, which `UninstallDryRun` reads. |
 | `ChangePart` | One thing a change affects besides the item itself, looked up in the catalog and in what is installed. |
 | `[String].asList` | "a, b, and c". With more than four, three names and "5 more". |
-| `BrewProblem` | The failures Brewski has words for. To add one: a case, a line in `rules`, its `explanation` and a test. |
+| `BrewProblem` | The failures Brewski has words for. To add one: a case, a line in `rules`, its `explanation` and a test. It tries every line of the output, so only ask it when something went wrong. |
 | `JobReport` | What became of a job, in plain words. Give `queue.add` a `report` closure and the activity area shows it. |
-| `ConfirmationSheet` | The question before anything changes. `.confirmRemoval` is for what can't be undone: Return doesn't confirm it. `HomebrewWords` shows output. |
+| `ConfirmationSheet` | The question before anything changes. `.confirmRemoval` is for what can't be undone: Return doesn't confirm it. `.close` is for a sheet that asks nothing. `HomebrewWords` shows output. |
 | `PartList` | The list in such a question, in one or more groups. Takes `ChangePart`s, or any `Row`. Only the rows on screen are made. |
+| `RowTable` | The same groups and rows, filling a whole area instead of a sheet. For lists of things that aren't in the catalog. Those that are use `CatalogTable`. |
 | `BusyMark` | Waiting, Working and so on, instead of a button. |
 
 ### Installing
@@ -276,6 +278,32 @@ Things Homebrew does that you wouldn't expect:
 - If updating an app fails, Homebrew puts the old version back. Not when it is stopped halfway, so the report then says that parts may be missing.
 - A held app that updates itself can still do that. Homebrew only leaves it alone itself.
 
+### Cleaning up
+
+`Cleaner` is in `Sources/BrewskiCore/Cleanup/`, the views are in `Sources/Brewski/Health/Cleanup/`. Views get it as `changes.cleaner`. There are two kinds, each with its own preview, question and job: tools nothing needs any more, and old versions and downloads.
+
+1. `cleaner.look()` makes both previews (`CleanupAnswer`). It runs when the area is opened, and after a job while it is open. Nothing is looked up otherwise. **If there is one line Brewski doesn't know, there is no button**, only Homebrew's words.
+2. `cleaner.ask(_:)` opens the question, `cleaner.confirm()` adds the job.
+3. When it is the job's turn there is a new preview. If that `goesFurther(than:)` what was confirmed, nothing is removed and the question shows the new one. Something that disappeared in the meantime is fine.
+4. `cleaner.results` has what is really gone: for files by looking on the disk, for tools by what is installed.
+
+| | |
+| --- | --- |
+| Look | `brew cleanup --dry-run`, `brew autoremove --dry-run` |
+| Clean up files | `brew cleanup`, with `HOMEBREW_NO_AUTOREMOVE=1` |
+| Uninstall tools | `brew uninstall --formula <name>...`, with `HOMEBREW_NO_AUTOREMOVE=1` |
+
+Never `--prune` or `--scrub`, and never a real `autoremove`. Brewski deletes no files itself.
+
+Things Homebrew does that you wouldn't expect:
+
+- **`brew cleanup` can't be told what to remove.** It works that out again, so between the last preview and its own look there is a moment in which something else can become removable. The result names whatever went without having been confirmed. For tools there is no such gap, because they go by name.
+- `brew cleanup` also uninstalls the tools nobody needs, unless `HOMEBREW_NO_AUTOREMOVE` is set.
+- **The preview leaves things out.** Downloads that no link leads to go too: `ForgottenDownloads` finds those, and they are in the list. Lock files, `.DS_Store` files and a few databases of its own aren't, so the question says that in words.
+- It removes a link first and the download it leads to only at the end. Stopped in between, the download stays, and the next preview doesn't mention it.
+- It says "Removing" before it does so. The last one may be only partly gone.
+- Of old files in a folder it only says how many. The folder stays, so there is only Homebrew's word for it.
+
 ## Trying commands
 
 To try commands without touching Homebrew, `scripts/fake-brew` stands in for `brew`. This adds a Try menu, in debug builds only:
@@ -284,7 +312,7 @@ To try commands without touching Homebrew, `scripts/fake-brew` stands in for `br
 BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 ```
 
-**To try installing, uninstalling or updating, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder all of it works and changes only files in there. `newest.txt` says which versions are the newest. Files called `case-<name>` (installing), `uninstall-<name>`, `upgrade-<name>` and `update-case` make it bring extras, take long or go wrong. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. Give a copy for trying things out a bundle identifier of its own, or it shares its settings with the real one. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
+**To try installing, uninstalling, updating or cleaning up, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder all of it works and changes only files in there. `newest.txt` says which versions are the newest. Files called `case-<name>` (installing), `uninstall-<name>`, `upgrade-<name>` and `update-case` make it bring extras, take long or go wrong. `leftovers.txt` and `unneeded.txt` say what can be cleaned up, and `cleanup-case` makes that go wrong. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. Give a copy for trying things out a bundle identifier of its own, or it shares its settings with the real one. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
 
 ## Things that will catch you out
 

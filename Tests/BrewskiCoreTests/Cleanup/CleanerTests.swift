@@ -91,7 +91,7 @@ import Testing
     @Test func nothingHappensBeforeItIsShown() async throws {
         #expect(cleaner.answers.isEmpty)
         #expect(!cleaner.isLooking)
-        await queue.add("Something", BrewCommand(["succeed"]), using: homebrew.runner).result()
+        _ = await queue.add("Something", BrewCommand(["succeed"]), using: homebrew.runner).result()
         #expect(!cleaner.isLooking)
         #expect(cleaner.answers.isEmpty)
     }
