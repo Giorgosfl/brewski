@@ -71,7 +71,7 @@ Everything Brewski can do is in the menu bar. `NavigationCommands` has getting a
 | ⌘. | Cancel what is running |
 | ⌥⌘. | Stop All Updates |
 
-- **A view with a selected item says so with `.chosenItem(item)`.** Otherwise the menu bar doesn't know about it. `ItemDetailView` and `BrowseView` do it already. Only one view on screen should.
+- **A view with a selected item says so with `.chosenItem(item)`.** Otherwise the menu bar doesn't know about it. `BrowseView`, Installed, Updates and Security do it already, the last three with `list.chosen(in: sections)`. Only one view on screen should, and only for a row that is in its list now.
 - While a question is open everything in Actions is off, so nothing gets in between.
 - In a text box ⌘⌫ deletes text, as everywhere.
 
