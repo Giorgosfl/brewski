@@ -30,6 +30,11 @@ public enum PasswordNeed: Hashable, Sendable {
     }
 }
 
+extension JobReport {
+    /// Nothing was started, because it needs an administrator and whoever is logged in isn't one.
+    public var needsAdministrator: Bool { message == BrewProblem.needsAdministrator.explanation }
+}
+
 extension BrewResult {
     /// For a report about something that was cancelled after it had begun.
     var stoppedText: String {
@@ -49,22 +54,32 @@ extension PasswordRequest {
         public let explanation: String
         /// Only after a wrong one.
         public let problem: String?
-        /// Next to the field.
+        /// Above the field.
         public let label: String
         public let promise: String
+        /// Which password it is. `nil` if something else is asked for.
+        public let hint: String?
+        /// What Cancel does.
+        public let cancelling: String
     }
 
     /// - Parameter user: The full name of whoever is logged in.
     public func words(for title: String, user: String) -> Words {
-        Words(
-            title: "“\(title)” needs \(question == nil ? "your password" : "an answer")",
+        let subject = JobTitle(title).subject
+        let going = ["install": "installing", "update": "updating", "uninstall": "uninstalling"]
+        return Words(
+            title: question != nil
+                ? "“\(title)” needs an answer"
+                : subject.map { "\($0.name) needs your Mac password to finish \(going[$0.verb] ?? "")" }
+                    ?? "“\(title)” needs your Mac password",
             explanation: question.map { "What is asked for: “\($0)”" }
                 ?? (isAnotherStep ? "It is needed once more, for another step. " : "")
-                    + "Homebrew has to change something that only an administrator of this Mac can change. "
-                    + "Type the password you log in to this Mac with.",
+                    + "Homebrew has to change a part of this Mac that only an administrator account may change.",
             problem: isRetry ? (question == nil ? "That password wasn't right. Try again." : "That wasn't right. Try again.") : nil,
-            label: question == nil ? "Password of \(user)" : "Answer",
-            promise: "Brewski passes it on once and doesn't keep it. Cancel stops “\(title)”."
+            label: question == nil ? "Your Mac password" : "Answer",
+            promise: "It goes straight to macOS. Brewski doesn't keep it, write it down or show it anywhere.",
+            hint: question == nil ? "It is the password you use to log in to this Mac as \(user)." : nil,
+            cancelling: "Cancel stops “\(title)”."
         )
     }
 }

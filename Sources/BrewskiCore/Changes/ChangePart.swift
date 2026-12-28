@@ -17,6 +17,14 @@ public struct ChangePart: Hashable, Sendable {
         version.map { version in oldVersion.map { VersionChange(from: $0, to: version).text } ?? version }
     }
 
+    /// The same apart. `old` is only there for updates.
+    public var versions: (old: String?, new: String)? {
+        version.map { version in
+            let change = VersionChange(from: oldVersion, to: version)
+            return (change.old, change.new)
+        }
+    }
+
     init(name: String, kind: CatalogItem.Kind?, item: CatalogItem?, version: String?, oldVersion: String? = nil) {
         self.name = name
         self.kind = kind

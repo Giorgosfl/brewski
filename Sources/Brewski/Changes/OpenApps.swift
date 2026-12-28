@@ -49,20 +49,19 @@ struct OpenAppsWarning: View {
 
     var body: some View {
         if let notice = openApps.notice(for: uses) {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(notice.texts, id: \.self) { text in
-                    Label(text, systemImage: "exclamationmark.triangle")
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if !notice.toQuit.isEmpty {
-                    HStack(spacing: 8) {
-                        Button(notice.quitTitle) { openApps.quit(notice.toQuit) }
-                            .disabled(notice.isWaiting)
-                            .help("Asks as usual, so you can still save what you are doing")
-                        if notice.isWaiting {
-                            ProgressView().controlSize(.small)
-                            Text("Waiting until \(notice.toQuit.count == 1 ? "it has" : "they have") closed…")
-                                .foregroundStyle(.secondary)
+            NoteBox(tone: .warning, symbol: "exclamationmark.triangle") {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(notice.texts, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+                    if !notice.toQuit.isEmpty {
+                        HStack(spacing: 8) {
+                            Button(notice.quitTitle) { openApps.quit(notice.toQuit) }
+                                .disabled(notice.isWaiting)
+                                .help("Asks as usual, so you can still save what you are doing")
+                            if notice.isWaiting {
+                                ProgressView().controlSize(.small)
+                                Text("Waiting until \(notice.toQuit.count == 1 ? "it has" : "they have") closed…")
+                                    .foregroundStyle(Look.secondText)
+                            }
                         }
                     }
                 }

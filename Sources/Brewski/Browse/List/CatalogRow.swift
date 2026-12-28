@@ -219,8 +219,14 @@ struct CatalogRow: View {
         if purpose == .updates, activity == .waiting {
             StatusLabel(title: "Waiting its turn", symbol: "clock")
         } else if purpose == .updates {
-            PouringTube(label: activity.title).frame(width: 110)
-            Text(activity.title).foregroundStyle(Look.text).accessibilityHidden(true)
+            let steps = changes.queue.job(for: item.id)?.steps
+            if activity == .working, let position = steps?.position, let text = steps?.text {
+                Pour(steps: PourStep.steps(BrewSteps.titles, at: position), showsTitles: false).frame(width: 110)
+                Text(text).foregroundStyle(Look.text).accessibilityHidden(true)
+            } else {
+                PouringTube(label: activity.title).frame(width: 110)
+                Text(activity.title).foregroundStyle(Look.text).accessibilityHidden(true)
+            }
         } else {
             BusyMark(activity: activity)
         }

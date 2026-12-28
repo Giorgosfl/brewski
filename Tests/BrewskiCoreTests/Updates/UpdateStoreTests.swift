@@ -172,16 +172,50 @@ import Testing
         return true
     }
 
-    @Test func onlyWhenItIsLongAgo() async throws {
+    @Test(arguments: [(UpdateSchedule.everySixHours, 6.0), (.daily, 24), (.weekly, 7 * 24)])
+    func onlyWhenItIsLongAgo(schedule: UpdateSchedule, hours: Double) async throws {
+        updates.schedule = schedule
         #expect(try await checksWhenDue())
         #expect(try await checksWhenDue() == false)
-        clock.now += UpdateStore.checkInterval - 1
+        clock.now += hours * 60 * 60 - 1
         #expect(try await checksWhenDue() == false)
         clock.now += 1
         #expect(try await checksWhenDue())
         // The clock was wrong the last time.
         clock.now -= 24 * 60 * 60
         #expect(try await checksWhenDue())
+    }
+
+    @Test func neverIfSomeoneWantsToAsk() async throws {
+        updates.schedule = .onlyWhenAsked
+        #expect(try await checksWhenDue() == false)
+        clock.now += 365 * 24 * 60 * 60
+        #expect(try await checksWhenDue() == false)
+        try await check()
+        #expect(updates.lastChecked == clock.now)
+    }
+
+    /// The new choice counts from the last check, not from the moment it was made.
+    @Test func anotherScheduleCountsAtOnce() async throws {
+        updates.schedule = .weekly
+        try await check()
+        clock.now += 25 * 60 * 60
+        #expect(try await checksWhenDue() == false)
+        updates.schedule = .daily
+        #expect(try await checksWhenDue())
+    }
+
+    @Test func theScheduleIsRemembered() {
+        func next() -> UpdateStore {
+            UpdateStore(queue: queue, installed: installed, defaults: defaults, now: { Date() }) { nil }
+        }
+        #expect(next().schedule == .everySixHours)
+        for schedule in UpdateSchedule.allCases {
+            updates.schedule = schedule
+            #expect(next().schedule == schedule)
+        }
+        defaults.set("hourly", forKey: "updateSchedule")
+        #expect(next().schedule == .everySixHours)
     }
 
     @Test func notAgainAndAgainWhileOffline() async throws {

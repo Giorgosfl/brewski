@@ -73,8 +73,8 @@ extension CleanupPlan {
         }
         return switch unmentionedCount {
         case 0: nil
-        case 1: "Homebrew doesn't mention 1 of the downloads below, but removes it too."
-        case let count: "Homebrew doesn't mention \(count) of the downloads below, but removes them too."
+        case 1: "Homebrew doesn't mention 1 of these downloads, but removes it too."
+        case let count: "Homebrew doesn't mention \(count) of these downloads, but removes them too."
         }
     }
 

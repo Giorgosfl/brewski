@@ -28,8 +28,8 @@ private struct UninstallSheet: View {
     private var item: CatalogItem { check.item.item }
 
     var body: some View {
-        ConfirmationSheet(title: title, action: action, cancel: uninstaller.cancel) {
-            VStack(alignment: .leading, spacing: 12) { content }
+        ConfirmationSheet(mark: mark, title: title, subtitle: subtitle, note: note, action: action, cancel: uninstaller.cancel) {
+            VStack(alignment: .leading, spacing: 14) { content }
         }
         .onChange(of: check.answer == nil) { _, isLooking in
             if !isLooking { AccessibilityNotification.Announcement(announcement).post() }
@@ -37,6 +37,14 @@ private struct UninstallSheet: View {
     }
 
     private var copyTitle: String { "Uninstall \(item.displayName)" }
+
+    private var mark: SheetMark {
+        switch check.answer {
+        case nil, .plan: SheetMark(item)
+        case .needed: SheetMark(item, badge: "link")
+        case .unclear, .failed: .trouble
+        }
+    }
 
     private var title: String {
         switch check.answer {
@@ -46,12 +54,42 @@ private struct UninstallSheet: View {
         }
     }
 
+    private var subtitle: Text? {
+        switch check.answer {
+        case nil: item.introduction(version: check.item.version, showsToken: showsToken)
+        case .plan(let plan, _, _): Text("\(going(plan))\(canComeBack ? " You can install it again here any time." : "")")
+        case .needed(let parts, _):
+            Text(parts.count == 1
+                ? "This needs it, so it has to stay. Uninstall this first if you don't use it any more. Nothing was changed."
+                : "These \(parts.count) need it, so it has to stay. Uninstall them first if you don't use them any more. Nothing was changed.")
+        case .unclear: Text("Brewski couldn't make out what would go, so it won't uninstall this. Nothing was changed.")
+        case .failed(let report, _): report.subtitle
+        }
+    }
+
+    /// Not from an unofficial source: Brewski only installs what is in Homebrew's own list.
+    private var canComeBack: Bool { !item.isDisabled && !item.token.contains("/") }
+
+    private func going(_ plan: UninstallPlan) -> Text {
+        let name = showsToken ? Text(" of \(Text(item.token).monospaced())") : Text("")
+        guard let version = plan.version, version != "latest" else {
+            return showsToken ? Text("\(Text(item.token).monospaced()) is removed from this Mac.") : Text("It is removed from this Mac.")
+        }
+        return Text("Version \(Text(CatalogItem.friendly(version)).monospaced())\(name) is removed from this Mac.")
+    }
+
+    private var note: String? {
+        guard let extras = check.answer?.plan?.extras, !extras.isEmpty else { return nil }
+        return "\(item.displayName) and the \(extras.count == 1 ? "extra" : "\(extras.count.formatted()) extras")"
+    }
+
     private var action: ConfirmationAction {
         switch check.answer {
         case nil: .confirmRemoval("Uninstall", nil)
         case .plan(let plan, _, _):
             .confirmRemoval(
-                check.deletesData ? "Uninstall and Delete Data" : "Uninstall",
+                check.deletesData ? "Uninstall and Delete Data"
+                    : plan.extras.isEmpty ? "Uninstall" : "Uninstall \((plan.extras.count + 1).formatted())",
                 openApps.notice(for: plan.appUses(of: item.displayName))?.mustQuitFirst == true ? nil : { uninstaller.confirm() })
         case .needed, .unclear, .failed: .tryAgain(uninstaller.tryAgain)
         }
@@ -60,93 +98,84 @@ private struct UninstallSheet: View {
     @ViewBuilder private var content: some View {
         switch check.answer {
         case nil:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Finding out what goes…")
-            }
-            SlowNote(advice: "You can wait, or cancel.")
+            SheetWait(text: "Finding out what goes…")
         case .plan(let plan, let words, let warnings):
-            facts(version: plan.version)
             OpenAppsWarning(uses: plan.appUses(of: item.displayName), openApps: openApps)
-            ForEach(plan.consequences(for: item.displayName, deletingData: check.deletesData), id: \.self) { paragraph($0) }
-            let sections = sections(of: plan)
-            if !sections.isEmpty {
-                // Only extras: the sentence above already says that they go too.
-                if sections.map(\.title) != [extrasTitle] { paragraph("This goes:") }
-                PartList(sections: sections)
+            PartList(sections: sections(of: plan))
+            ForEach(plan.consequences(for: item.displayName, deletingData: check.deletesData, besideLists: true), id: \.self) {
+                SheetLine(text: $0)
             }
-            if plan.canDeleteData { dataChoice }
+            if plan.canDeleteData { dataChoice(plan.record?.dataSteps ?? []) }
             if warnings.isEmpty {
                 if plan.contents == .tool { WordsOnDemand(title: copyTitle, words: words) }
             } else {
-                paragraph("Homebrew also says:")
-                HomebrewWords(title: copyTitle, words: warnings)
+                SheetWarnings(title: copyTitle, words: warnings)
             }
         case .needed(let parts, let words):
-            paragraph(parts.count == 1
-                ? "This needs it, so it has to stay. Uninstall this first if you don't use it any more."
-                : "These \(parts.count) need it, so it has to stay. Uninstall them first if you don't use them any more.")
             PartList(sections: [PartList.Section(title: "Needed by", parts: parts)])
             if parts.count == 1 { RemedyButton(remedy: .uninstall(parts[0].name, parts[0].kind), close: uninstaller.cancel) }
-            nothingChanged
             WordsOnDemand(title: copyTitle, words: words)
         case .unclear(let words):
-            paragraph("Brewski couldn't make out what would go, so it won't uninstall this. Homebrew says:")
             HomebrewWords(title: copyTitle, words: words)
-            nothingChanged
         case .failed(let report, let words):
-            paragraph(report.message)
-            if let advice = report.advice { paragraph(advice) }
-            RemedyButton(remedy: report.remedy, close: uninstaller.cancel)
-            nothingChanged
-            WordsOnDemand(title: copyTitle, report: report, words: words)
+            SheetTrouble(title: copyTitle, report: report, words: words, close: uninstaller.cancel)
         }
     }
 
-    private func facts(version: String?) -> some View {
-        let version = version == "latest" ? nil : version
-        return Text([item.kind.title, showsToken ? item.token : nil, version].compactMap(\.self).joined(separator: " · "))
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var dataChoice: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Toggle(
-                "Also delete its settings and data",
-                isOn: Binding(get: { check.deletesData }, set: uninstaller.setDeletesData)
-            )
-            .toggleStyle(.checkbox)
-            Text("This can also remove files that other apps use.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.leading, 20)
-                .fixedSize(horizontal: false, vertical: true)
+    /// Off until someone ticks it. What it is about is there to read either way.
+    private func dataChoice(_ steps: [RemovalStep]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(isOn: Binding(get: { check.deletesData }, set: uninstaller.setDeletesData)) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Also remove its settings and data").font(.system(size: 13.5, weight: .bold))
+                    Text(dataText(steps))
+                        .look(.description)
+                        .foregroundStyle(Look.secondText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .toggleStyle(SheetCheckbox())
+            VStack(alignment: .leading, spacing: 8) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(steps, id: \.self) { step in
+                            Text(step.isPath ? step.target : "\(step.title): \(step.detail)")
+                                .look(.output)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(height: 19)
+                                .help("\(step.target)\n\(step.detail)")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                }
+                .foregroundStyle(Look.secondText)
+                .frame(height: min(CGFloat(steps.count), 6.5) * 19 + 16)
+                .outputBox()
+                Text(check.deletesData ? "All of this goes, as far as it is there." : "Left unticked, all of this stays where it is.")
+                    .look(.description)
+                    .foregroundStyle(Look.secondText)
+            }
+            .padding(.leading, 28)
         }
     }
 
-    private let extrasTitle = "Extras that go too"
+    private func dataText(_ steps: [RemovalStep]) -> String {
+        let isForGood = steps.contains { $0.action != .trash }
+        return "What \(item.displayName) saved on this Mac. This can also remove files that other apps use. "
+            + (isForGood ? "It can't be undone." : "It goes to the Trash.")
+    }
 
     private func sections(of plan: UninstallPlan) -> [PartList.Section] {
         let parts = (plan.record?.parts ?? []).map {
             PartList.Row(symbol: $0.type == "app" ? "macwindow" : "doc", title: $0.name, detail: $0.detail)
         }
         return [
-            PartList.Section(title: "The app", rows: parts + (plan.record?.steps ?? []).map(PartList.Row.init)),
-            PartList.Section(title: extrasTitle, parts: plan.extras),
-            PartList.Section(
-                title: "Settings and data, as far as they are there",
-                rows: check.deletesData ? (plan.record?.dataSteps ?? []).map(PartList.Row.init) : []
-            ),
+            PartList.Section(title: "What goes", rows: parts + (plan.record?.steps ?? []).map(PartList.Row.init)),
+            PartList.Section(title: "Extras that go too", note: "nothing else needs \(plan.extras.count == 1 ? "it" : "them")", parts: plan.extras),
         ].filter { !$0.rows.isEmpty }
-    }
-
-    private var nothingChanged: some View {
-        paragraph("Nothing was changed.").foregroundStyle(.secondary)
-    }
-
-    private func paragraph(_ text: String) -> some View {
-        Text(text).fixedSize(horizontal: false, vertical: true)
     }
 
     private var announcement: String {
@@ -159,6 +188,11 @@ private struct UninstallSheet: View {
         case .unclear, nil: title
         }
     }
+}
+
+extension RemovalStep {
+    /// Whether `target` says it all.
+    fileprivate var isPath: Bool { [.delete, .trash, .deleteEmptyFolder].contains(action) }
 }
 
 extension PartList.Row {

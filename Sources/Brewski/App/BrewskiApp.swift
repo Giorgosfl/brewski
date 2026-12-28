@@ -4,14 +4,13 @@ import SwiftUI
 @main
 struct BrewskiApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @ViewState private var navigation = Navigation()
 
     var body: some Scene {
         Window("Brewski", id: "main") {
             RootView(
                 homebrew: delegate.homebrew,
                 catalog: delegate.catalog,
-                navigation: navigation,
+                navigation: delegate.navigation,
                 changes: delegate.changes
             )
         }
@@ -19,12 +18,19 @@ struct BrewskiApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified)
         .commands {
-            NavigationCommands(navigation: navigation)
+            NavigationCommands(
+                navigation: delegate.navigation, catalog: delegate.catalog, homebrew: delegate.homebrew,
+                changes: delegate.changes)
+            ActionCommands(changes: delegate.changes)
             #if DEBUG
                 TryCommands(queue: delegate.queue)
             #endif
         }
-        Settings { SettingsView(appearance: delegate.appearance) }
+        Settings {
+            SettingsView(
+                appearance: delegate.appearance, homebrew: delegate.homebrew, changes: delegate.changes,
+                notices: delegate.notices)
+        }
     }
 }
 

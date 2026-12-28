@@ -26,8 +26,8 @@ private struct UpdateSheet: View {
     private var name: String? { single?.item.displayName }
 
     var body: some View {
-        ConfirmationSheet(title: title, action: action, cancel: updater.cancel) {
-            VStack(alignment: .leading, spacing: 12) { content }
+        ConfirmationSheet(mark: mark, title: title, subtitle: subtitle, note: note, action: action, cancel: updater.cancel) {
+            VStack(alignment: .leading, spacing: 14) { content }
         }
         .onChange(of: check.answer == nil) { _, isLooking in
             if !isLooking { AccessibilityNotification.Announcement(announcement).post() }
@@ -35,6 +35,16 @@ private struct UpdateSheet: View {
     }
 
     private var copyTitle: String { "Update \(name ?? "everything")" }
+    private let symbol = "arrow.triangle.2.circlepath"
+
+    private var mark: SheetMark {
+        switch check.answer {
+        case .failed(let report, _) where report.needsAdministrator:
+            single.map { SheetMark($0.item, badge: "minus.circle") } ?? SheetMark(symbol: "minus.circle")
+        case .failed, .unclear: .trouble
+        case .nothingToUpdate, .plan, nil: single.map { SheetMark($0.item) } ?? SheetMark(symbol: symbol)
+        }
+    }
 
     private var title: String {
         switch check.answer {
@@ -44,6 +54,8 @@ private struct UpdateSheet: View {
             question(plan.updates.count)
         case .nothingToUpdate:
             name.map { "\($0) is up to date" } ?? "Everything is up to date"
+        case .failed(let report, _) where report.needsAdministrator:
+            "\(name ?? "This") needs an administrator account"
         case .unclear, .failed:
             name.map { "\($0) can't be updated right now" } ?? "This can't be updated right now"
         }
@@ -51,16 +63,44 @@ private struct UpdateSheet: View {
 
     private func question(_ count: Int) -> String {
         if let name { return "Update \(name)?" }
-        return count == 1 ? "Update 1 item?" : "Update \(count) items?"
+        return count == 1 ? "Update 1 item?" : "Update all \(count.formatted())?"
     }
 
-    private var action: ConfirmationAction {
+    private var subtitle: Text? {
         switch check.answer {
-        case nil: .confirm(check.isAll ? "Update All" : "Update", nil)
+        case nil: versions
+        case .plan(let plan, _, _):
+            single == nil
+                ? Text("They are updated one after the other. You can stop in between.")
+                : Text("\(versions ?? Text("")) \(plan.oldVersionsText(name))")
+        case .nothingToUpdate: Text("Homebrew found nothing newer after all.")
+        case .unclear: Text("Brewski couldn't make out what would change, so it won't update this. Nothing was changed.")
+        case .failed(let report, _): report.needsAdministrator ? Text(report.message) : report.subtitle
+        }
+    }
+
+    /// "From 25.2.1 to 25.3.0.", for a single one.
+    private var versions: Text? {
+        guard let single else { return nil }
+        // From an unofficial source: the full name says which.
+        let showsToken = lookAlikes.contains(single.id) || single.id.token.contains("/")
+        let name = showsToken ? Text("\(Text(single.id.token).monospaced()): ") : Text("")
+        let change = single.versions
+        guard let old = change.old else { return Text("\(name)To \(Text(change.new).monospaced().fontWeight(.semibold).foregroundStyle(Look.text)).") }
+        return Text("\(name)From \(Text(old).monospaced()) to \(Text(change.new).monospaced().fontWeight(.semibold).foregroundStyle(Look.text)).")
+    }
+
+    private var note: String? { check.answer?.plan?.downloadSize.map { "\($0) download." } }
+
+    private var action: ConfirmationAction {
+        let words = check.isAll ? "Update All" : "Update"
+        return switch check.answer {
+        case nil: .confirm(words, symbol: symbol, nil)
         case .plan(let plan, _, _):
             .confirm(
-                check.isAll ? "Update All" : "Update",
+                words, symbol: symbol,
                 openApps.notice(for: plan.appUses)?.mustQuitFirst == true ? nil : { updater.confirm() })
+        case .failed(let report, _) where report.needsAdministrator: .close("OK")
         case .nothingToUpdate, .unclear, .failed: .tryAgain(updater.tryAgain)
         }
     }
@@ -68,39 +108,40 @@ private struct UpdateSheet: View {
     @ViewBuilder private var content: some View {
         switch check.answer {
         case nil:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text(lookingText)
-            }
             // Begins again with every item that is done, so many of them don't count as slow.
-            SlowNote(advice: "You can wait, or cancel.").id(check.checkedCount)
+            SheetWait(text: lookingText).id(check.checkedCount)
         case .plan(let plan, let words, let warnings):
-            if let single { facts(single, download: plan.downloadSize) }
             OpenAppsWarning(uses: plan.appUses, openApps: openApps)
-            ForEach(plan.consequences(for: name), id: \.self) { paragraph($0) }
-            let sections = sections(of: plan)
-            if !sections.isEmpty { PartList(sections: sections) }
+            PartList(sections: sections(of: plan))
+            ForEach(plan.consequences(for: name, besideLists: true), id: \.self) { SheetLine(text: $0) }
+            if let heldText = heldText(plan) { SheetLine(symbol: "pin", text: heldText) }
             if warnings.isEmpty {
                 WordsOnDemand(title: copyTitle, words: words)
             } else {
-                paragraph("Homebrew also says:")
-                HomebrewWords(title: copyTitle, words: warnings)
+                SheetWarnings(title: copyTitle, words: warnings)
             }
         case .nothingToUpdate(let words):
-            paragraph("Homebrew found nothing newer after all.")
             WordsOnDemand(title: copyTitle, words: words)
         case .unclear(let words):
-            paragraph("Brewski couldn't make out what would change, so it won't update this. Homebrew says:")
             HomebrewWords(title: copyTitle, words: words)
-            nothingChanged
+        case .failed(let report, _) where report.needsAdministrator:
+            SheetNeedsAdministrator(report: report, outcome: "Nothing was updated.")
         case .failed(let report, let words):
-            paragraph(report.message)
-            if let advice = report.advice { paragraph(advice) }
-            RemedyButton(remedy: report.remedy, close: updater.cancel) { [updater, check] in
+            SheetTrouble(title: copyTitle, report: report, words: words, close: updater.cancel) { [updater, check] in
                 if check.isAll { updater.askAboutAll() } else { check.items.first.map { updater.ask(about: $0.id) } }
             }
-            nothingChanged
-            WordsOnDemand(title: copyTitle, report: report, words: words)
+        }
+    }
+
+    /// What isn't updated because someone holds it, when it is about everything else.
+    private func heldText(_ plan: UpdatePlan) -> String? {
+        guard check.isAll else { return nil }
+        let named = Set(plan.held.map(\.name))
+        let held = (changes.updates.items ?? []).filter { $0.isHeld && !named.contains($0.item.token) }
+        return switch held.count {
+        case 0: nil
+        case 1: "\(held[0].item.displayName) stays at \(held[0].versions.old ?? "its version"), because you hold it there."
+        case let count: "\(count) others stay at their version, because you hold them there."
         }
     }
 
@@ -110,27 +151,21 @@ private struct UpdateSheet: View {
         return "Finding out what changes…"
     }
 
-    private func facts(_ update: OutdatedItem, download: String?) -> some View {
-        // From an unofficial source: the full name says which.
-        let showsToken = lookAlikes.contains(update.id) || update.id.token.contains("/")
-        return Text([update.item.kind.title, showsToken ? update.id.token : nil, update.versionText, download]
-            .compactMap(\.self).joined(separator: " · "))
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
     private func sections(of plan: UpdatePlan) -> [PartList.Section] {
-        [
-            PartList.Section(title: "Gets a newer version", parts: check.isAll ? plan.updates : []),
-            PartList.Section(title: "Extras that come along", parts: plan.extras),
-            PartList.Section(title: "Already here, gets a newer version too", parts: plan.needed),
+        let what = name ?? "a newer version"
+        return [
+            PartList.Section(title: "What gets updated", rows: check.isAll ? plan.updates.map(updateRow) : []),
+            PartList.Section(
+                title: "Extras that come along", note: "\(what) needs \(plan.extras.count == 1 ? "it" : "them")", parts: plan.extras),
+            PartList.Section(title: "Gets a newer version too", note: "\(name ?? "something else") needs that", parts: plan.needed),
             PartList.Section(title: "May be updated too", parts: plan.followers),
-            PartList.Section(title: "Held, stays as it is", parts: plan.held),
+            PartList.Section(title: "Left as they are", note: "because you hold them there", parts: plan.held),
             PartList.Section(
                 title: "Can't be updated now",
                 rows: plan.unavailable.map {
                     PartList.Row(
                         symbol: $0.item.kind.symbol,
+                        item: $0.item,
                         title: $0.item.displayName,
                         detail: $0.report.message,
                         help: $0.report.text
@@ -140,12 +175,16 @@ private struct UpdateSheet: View {
         ].filter { !$0.rows.isEmpty }
     }
 
-    private var nothingChanged: some View {
-        paragraph("Nothing was changed.").foregroundStyle(.secondary)
-    }
-
-    private func paragraph(_ text: String) -> some View {
-        Text(text).fixedSize(horizontal: false, vertical: true)
+    /// Says so if it fixes a security problem, but only if that is certain.
+    private func updateRow(_ part: ChangePart) -> PartList.Row {
+        var row = PartList.Row(part)
+        let security = changes.security
+        if let item = part.item, let problem = security.report?.problem(of: item.id), !security.fixes(for: problem).isEmpty,
+           security.fixes(for: problem).allSatisfy({ if case .available = $0 { true } else { false } }) {
+            row.detail = "Fixes a security problem"
+            row.isProblem = true
+        }
+        return row
     }
 
     private var announcement: String {

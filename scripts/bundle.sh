@@ -2,7 +2,8 @@
 # anything by itself. Works from the root of the repo.
 #
 # BREWSKI_SIGN_IDENTITY says who signs it, as `codesign --sign` wants it. Without it the signature is
-# ad hoc, which is only good for this Mac.
+# ad hoc, which is only good for this Mac. With it, everything is signed the way Apple wants it for
+# notarizing: with the hardened runtime and the time from Apple's server.
 
 # make_bundle <debug or release> <path of the app> [more for swift build]...
 make_bundle() {
@@ -54,8 +55,13 @@ PLIST
 # Nothing in the app may change after this. The app only trusts a helper with a valid signature.
 sign_bundle() {
     local app="$1" identity="${BREWSKI_SIGN_IDENTITY:--}"
+    local all=(--force --sign "$identity") only_app=(--force --sign "$identity")
+    if [[ "$identity" != - ]]; then
+        all+=(--timestamp)
+        only_app+=(--timestamp --options runtime)
+    fi
     # First the helper that passes on the password. "runtime" keeps other programs from getting into it.
-    codesign --force --sign "$identity" --options runtime \
+    codesign "${all[@]}" --options runtime \
         --identifier io.github.giorgosfl.brewski.ask "$app/Contents/MacOS/BrewskiAsk"
-    codesign --force --sign "$identity" "$app"
+    codesign "${only_app[@]}" "$app"
 }
