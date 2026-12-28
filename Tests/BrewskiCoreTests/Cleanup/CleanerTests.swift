@@ -367,6 +367,7 @@ import Testing
         #expect(result.left.map(\.kind) == [.oldVersion])
         #expect(result.report.message.hasPrefix("Not everything was removed. 1 of 2 things is gone, 1 is still here. "
             + "That freed about 1.5 MB. Homebrew isn't allowed to change some of the files."))
+        #expect(result.report.advice == nil)
     }
 
     /// Homebrew's word isn't enough.

@@ -234,7 +234,9 @@ extension JobReport {
         if !unexpected.isEmpty {
             sentences.append("Homebrew also removed something that wasn't in the list: \(unexpected.asList).")
         }
-        let again = left > 0 && result.outcome != .succeeded && !(removed.isEmpty && incomplete.isEmpty)
+        // Without access, trying again ends the same way.
+        let again = left > 0 && result.outcome != .succeeded && problem != .notAllowed
+            && !(removed.isEmpty && incomplete.isEmpty)
             ? "Clean up again to remove the rest." : nil
         let advice = [result.outcome == .succeeded ? nil : problem?.advice, again].compactMap(\.self)
         self.init(
