@@ -39,14 +39,14 @@ struct RemedyButton: View {
             return {
                 close()
                 healthArea = .cleanup
-                help.navigation.section = .health
+                help.navigation.show(.health)
             }
         case .checkForUpdates:
             guard changes.updates.canCheck else { return nil }
             return {
                 close()
                 // There it shows that it is looking, and what came of it.
-                help.navigation.section = .updates
+                help.navigation.show(.updates)
                 changes.updates.check()
             }
         case .uninstall(let name, let kind):

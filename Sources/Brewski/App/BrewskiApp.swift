@@ -4,21 +4,27 @@ import SwiftUI
 @main
 struct BrewskiApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @ViewState private var search = SearchModel()
+    @ViewState private var navigation = Navigation()
 
     var body: some Scene {
         Window("Brewski", id: "main") {
             RootView(
                 homebrew: delegate.homebrew,
                 catalog: delegate.catalog,
-                search: search,
+                navigation: navigation,
                 changes: delegate.changes
             )
         }
-        .defaultSize(width: 1080, height: 700)
-        #if DEBUG
-            .commands { TryCommands(queue: delegate.queue) }
-        #endif
+        .defaultSize(width: 1240, height: 800)
+        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified)
+        .commands {
+            NavigationCommands(navigation: navigation)
+            #if DEBUG
+                TryCommands(queue: delegate.queue)
+            #endif
+        }
+        Settings { SettingsView(appearance: delegate.appearance) }
     }
 }
 

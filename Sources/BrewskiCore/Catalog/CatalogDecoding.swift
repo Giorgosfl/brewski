@@ -40,9 +40,9 @@ enum CatalogDecoding {
         case disableDate = "disable_date"
         case disableReplacementCask = "disable_replacement_cask"
         case disableReplacementFormula = "disable_replacement_formula"
+        case autoUpdates = "auto_updates"
         // Only in what `brew info --installed` says.
         case installed, pinned, oldnames
-        case autoUpdates = "auto_updates"
         case fullName = "full_name"
         case fullToken = "full_token"
         case oldTokens = "old_tokens"
@@ -71,7 +71,8 @@ enum CatalogDecoding {
                     + (needs?.names(.formula) ?? []).map { .init(kind: .commandLineTool, token: $0) },
                 caveats: entry.text(.caveats),
                 deprecation: entry.deprecation,
-                disabling: entry.disabling
+                disabling: entry.disabling,
+                updatesItself: entry.flag(.autoUpdates)
             )
         }
     }

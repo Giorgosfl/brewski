@@ -6,6 +6,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let catalog = CatalogStore(provider: HomebrewCatalog())
     let queue = BrewQueue(passwords: .forBrewski, quietLimit: Patience.forJobs ?? BrewQueue.usualQuietLimit)
     private(set) lazy var homebrew = HomebrewModel(locator: .forApp, queue: queue, key: HomebrewModel.keyForApp)
+    /// The whole app at once: windows, sheets and menus alike.
+    private(set) lazy var appearance = AppearanceChoice { choice in
+        NSApplication.shared.appearance = switch choice {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
     private let openApps = OpenApps.onThisMac()
     private var passwordBox: PasswordBox?
     /// Made here and not in the window, because jobs go on when the window is closed.
@@ -40,6 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var isClosing = false
     private var terminationSignal: (any DispatchSourceSignal)?
+
+    /// Before the first window, or that would open in the wrong colours.
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        _ = appearance
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         passwordBox = PasswordBox(queue: queue)

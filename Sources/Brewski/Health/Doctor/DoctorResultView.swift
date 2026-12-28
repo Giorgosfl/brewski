@@ -94,16 +94,9 @@ struct HomebrewSaid: View {
                     .buttonStyle(.plain)
                     .foregroundStyle(.secondary)
                     .accessibilityHint(isShown ? "Hides it" : "Shows it")
-                if isShown, !words.isEmpty {
-                    Button("Copy") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(words.text, forType: .string)
-                    }
-                    .controlSize(.small)
-                }
             }
             .font(.callout)
-            if isShown { HomebrewWords(words: words) }
+            if isShown { HomebrewWords(title: "Check my Homebrew", words: words) }
         }
     }
 }

@@ -7,6 +7,9 @@ struct HomebrewGate<Content: View>: View {
     let homebrew: HomebrewModel
     let changes: Changes
     let section: AppSection
+    /// Where it says that something is the matter, and how much of that the sidebar covers.
+    var bannerEdge: VerticalEdge = .top
+    var bannerInset: CGFloat = 0
     @ViewBuilder let content: Content
 
     @ViewState private var showsHelp = false
@@ -17,12 +20,9 @@ struct HomebrewGate<Content: View>: View {
             HomebrewHelpView(help: help, homebrew: homebrew, doctor: changes.doctor)
         } else {
             VStack(spacing: 0) {
-                if let help {
-                    HomebrewProblemBanner(help: help, homebrew: homebrew) { showsHelp = true }
-                } else if homebrew.status == nil {
-                    SlowNote(advice: "You can wait, or quit Brewski and open it again.", padding: 12)
-                }
+                if bannerEdge == .top { banner(help) }
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if bannerEdge == .bottom { banner(help) }
             }
             // Closes by itself once Homebrew works.
             .sheet(isPresented: Binding(get: { showsHelp && help != nil }, set: { showsHelp = $0 })) {
@@ -34,6 +34,17 @@ struct HomebrewGate<Content: View>: View {
                 if isWell { showsHelp = false }
             }
         }
+    }
+
+    @ViewBuilder private func banner(_ help: HomebrewHelp?) -> some View {
+        Group {
+            if let help {
+                HomebrewProblemBanner(help: help, homebrew: homebrew) { showsHelp = true }
+            } else if homebrew.status == nil {
+                SlowNote(advice: "You can wait, or quit Brewski and open it again.", padding: 12)
+            }
+        }
+        .padding(.leading, bannerInset)
     }
 
     /// Browse doesn't need Homebrew. The others go on with what was read before it broke, but not

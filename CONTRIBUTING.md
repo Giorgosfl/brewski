@@ -12,35 +12,39 @@ Build, test and run commands are in the [README](README.md#build-and-run).
 | `BrewskiCoreTests` | Swift Testing (`import Testing`). XCTest isn't available without Xcode. |
 | `PretendSudo` | Stands in for `sudo` in tests and trials. In `Tests/PretendSudo/`, and never part of the app. |
 
-## Who owns which files
+## The look
 
-Issues 2, 3 and 4 are built at the same time. Each one edits only its own folders. The stubs in them are already connected to Browse, so replacing what is inside a stub is enough.
+Everything the window is made of is in `Sources/Brewski/Look/`. Use those parts, and no colours, fonts or corners of your own. What can be tested without a window is in `Sources/BrewskiCore/Look/`.
 
-| Issue | App | Core | Tests |
-| --- | --- | --- | --- |
-| 2, listing | `Sources/Brewski/Browse/List/` | `Sources/BrewskiCore/Catalog/` | `Tests/BrewskiCoreTests/Catalog/` |
-| 3, search | `Sources/Brewski/Browse/Search/` | `Sources/BrewskiCore/Search/` | `Tests/BrewskiCoreTests/Search/` |
-| 4, details | `Sources/Brewski/Details/` | none | none |
-
-Everything else is shared: `Package.swift`, `README.md`, this file, `Models/`, `App/`, `Homebrew/` and `Browse/BrowseView.swift`. Don't change shared files from one of these issues. If one has to change, say so in your hand-over instead.
-
-These are the names other folders rely on. Keep them, and add to them freely:
-
-| Owner | Used by others |
+| | |
 | --- | --- |
-| 2 | `HomebrewCatalog()`; `CatalogStore`: `init(provider:)`, `items`, `revision`, `lookAlikes`, `load()`, `item(_:)`; `CatalogListView(catalog:items:changes:selection:)` |
-| 3 | `SearchModel`: `init()`, `Input`, `text`, `filter`, `results`, `run(over:)`; `.browseSearch(_:)`; `NoResultsView(search:)` |
-| 4 | `ItemDetailView(item:showsToken:installed:changes:)` |
+| `Look` | Colours, corners and distances. The colours follow light, dark and Increase Contrast by themselves, in AppKit too with `Look.nsColor(\.text)`. `Palette` says what each is for. |
+| `.look(.sectionTitle)` | How text looks. `TextLook` has the list. Give it a colour too if it isn't the usual one. |
+| `.buttonStyle(.look(.main))` | Every button. At most one `main` on a screen. `.text` is for words that do something. |
+| `ItemIcon` | The picture of an item: its own icon if the app is on this Mac, otherwise its bottle cap. The colour comes from the name and never changes. |
+| `StatusLabel`, `HeaderChip`, `CountBadge`, `LevelBadge` | States and facts, always a sign and a word, never only a colour. |
+| `SectionTitle`, `.card()`, `NoteBox`, `DetailGroup` with `DetailLine`, `EmptyState` | The parts of a page. |
+| `HeaderBackground` | The coloured header. White reads on all of it. |
+| `.glass(corner:)`, `GlassGroup`, `Segments` | What floats over the content, and only that. Plain on macOS 15 and with Reduce Transparency. |
+| `Pour`, `PouringTube` | How far something is, or that something is going on. They stand still with Reduce Motion. |
 
-How they fit together in `BrowseView`:
+- **`RootView` puts the window together itself**: a section fills the whole window, and the sidebar and the capsules float over it. A section starts at `Look.Space.content` from the left and leaves `Look.Space.top` free at the top.
+- **The smallest window is 860 x 480.** Below `Look.narrow` a page has one column and a lower header.
+- **Light and dark** is `AppearanceChoice`, set in Settings. A new setting is a `SettingsGroup` in `SettingsView`.
+- **Something drawn in every row of a long list** is made of shapes, not of a `Canvas`. Those took over 200 MB while scrolling.
+- `PaletteTests` checks that every text reads on what is behind it. A new colour belongs in there.
 
-1. `CatalogStore` loads the items. It must raise `revision` every time `items` changes.
-2. `SearchModel.run(over:)` runs again when the text, filter or `revision` changes, and the previous run is cancelled. It sets `results`, which is `nil` until the first run finishes.
-3. `CatalogListView` shows `results`. It also shows the loading, error and out-of-date states, which it reads from `CatalogStore`.
-4. `NoResultsView` replaces the list when the catalog has items but `results` is empty.
-5. `ItemDetailView` shows the selected item, or a hint when `item` is `nil`.
+To see the other versions in a debug build: `BREWSKI_NO_GLASS=1` is the plain one of macOS 15, and `BREWSKI_OFFLINE=1` acts as if there is no connection.
 
-The switch between All, Apps and Command-line tools is one control. It belongs to issue 3 and already works, so issue 2 doesn't need its own.
+## Browse
+
+`BrowseHistory` knows which page is open: the opening page, the whole list, a group or an item, and what is behind it. Results of the search lie over the page that was open. `Navigation` adds the sections and what the menu bar needs.
+
+- `CatalogStore` loads the items and raises `revision` every time they change. Its `guide` knows the groups, other editions, families and names that are used twice. Its `popular` has what is installed most, from Homebrew's public counts. Asking for those sends nothing about this Mac.
+- `PickOfTheWeek` has the list of picks. They are written by hand and take turns, one a week.
+- `SearchModel.run(over:)` runs again when the text, the filter or `revision` changes, and the run before is cancelled.
+- `ListPage` is the whole list, a group or the results. `CatalogTable` makes only the rows on screen. It stays alive under the page of an item, so going back finds it as it was.
+- `ItemPage` is the page of an item in Browse. `ItemDetailView` is the same beside a list, in Installed and Updates.
 
 ## Shared types
 
@@ -206,7 +210,7 @@ To try it, put a `vulns.txt` in a folder as in [What is installed](#what-is-inst
 - **Gone from Homebrew's list** counts as unavailable, but only if it is certain: Homebrew itself reads it from the copy kept with the install (`InstalledItem.knowledge`), that copy says it came from the official list, and it isn't in our catalog either. Anything Homebrew has no current information about is named as unclear.
 - What needs something is `entry(_:)?.neededBy`. With anything in there, Health offers no Uninstall button.
 
-**To open the details page of something** from anywhere in the window, use `@Environment(\.openPage)` and call `openPage?(id)`. It goes to Browse, clears a search or filter that would hide the item, selects it and scrolls to it. It is `nil` in sheets and in rows. `SuggestedReplacement` says whether there is a page to open, and `ItemNotice` is the finished warning with that button.
+**To open the details page of something** from anywhere in the window, use `@Environment(\.openPage)` and call `openPage?(id)`. It goes to Browse, and Back returns to where it was called. It is `nil` in sheets and in rows. `SuggestedReplacement` says whether there is a page to open, and `ItemNotice` is the finished warning with that button.
 
 To try it, put things with `deprecated`, `disabled` and the fields next to those in the `installed.json` of a folder as in [What is installed](#what-is-installed).
 
@@ -220,7 +224,7 @@ Add a case to `HealthArea` and a view to `HealthView`. The switch between the ar
 | `HealthDetailHeader` | The top of a details page: name, kind, a badge and the version that is here. |
 | `BadgeLabel` | A badge, always with a symbol and a word. |
 
-**Health has no number in the sidebar, on purpose.** What is being phased out can stay for months with nothing to do, so the number would never go away. Security problems are only known after someone looked, so no number would seem to say that all is well.
+**Health only has a number in the sidebar after a security check found something.** What is being phased out can stay for months with nothing to do, so that never counts. Without a check, or when it found nothing, there is no number and no word: that would seem to say that all is well. `SecuritySummary` decides.
 
 ## Changing something
 

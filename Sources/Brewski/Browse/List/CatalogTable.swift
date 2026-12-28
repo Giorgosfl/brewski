@@ -36,6 +36,12 @@ struct CatalogTable: NSViewRepresentable {
     let changes: Changes
     let place: Place
     @Binding var selection: CatalogItem.ID?
+    /// For letters beside the list.
+    var link: ListLink?
+    /// `false` while something else lies over it. It then keeps its place, but gets no keys.
+    var isActive = true
+    /// What a click or Return does. Without it, choosing a row is all there is.
+    var open: ((CatalogItem.ID) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         sections.contains { $0.title != nil }
@@ -47,15 +53,19 @@ struct CatalogTable: NSViewRepresentable {
         let table = context.coordinator.table
         table.addTableColumn(NSTableColumn(identifier: CatalogCell.identifier))
         table.headerView = nil
-        table.style = .inset
+        table.style = .plain
         table.rowHeight = CatalogRow.height
         table.intercellSpacing = .zero
         table.backgroundColor = .clear
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.floatsGroupRows = false
         table.setAccessibilityLabel("Apps and command-line tools")
+        table.focusRingType = .none
         table.dataSource = context.coordinator
         table.delegate = context.coordinator
+        table.target = context.coordinator
+        table.action = #selector(Coordinator.clicked)
+        table.returnPressed = { [coordinator = context.coordinator] in coordinator.openSelected() }
 
         let scrollView = NSScrollView()
         scrollView.documentView = table
@@ -68,10 +78,15 @@ struct CatalogTable: NSViewRepresentable {
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.selection = $selection
         context.coordinator.show(self)
+        if scrollView.isHidden == isActive {
+            let hadFocus = scrollView.window?.firstResponder === context.coordinator.table
+            scrollView.isHidden = !isActive
+            context.coordinator.keepFocus(isActive: isActive, hadFocus: hadFocus)
+        }
     }
 
     class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-        let table = NSTableView()
+        let table = KeyTable()
         var selection: Binding<CatalogItem.ID?>
 
         private let changes: Changes
@@ -85,6 +100,9 @@ struct CatalogTable: NSViewRepresentable {
         /// The last selection that was visible, whoever made it.
         private var shownSelection: CatalogItem.ID?
         private var isRevealPending = false
+        private var open: ((CatalogItem.ID) -> Void)?
+        private var link: ListLink?
+        private var hadFocus = false
 
         init(selection: Binding<CatalogItem.ID?>, changes: Changes) {
             self.selection = selection
@@ -99,6 +117,12 @@ struct CatalogTable: NSViewRepresentable {
             lookAlikes = new.lookAlikes
             installed = new.installed
             purpose = new.purpose
+            open = new.open
+            if link !== new.link {
+                link = new.link
+                link?.scrollTo = { [weak self] in self?.scroll(to: $0) }
+                link?.takeFocus = { [weak self] in self?.takeFocus() }
+            }
             // Quick when nothing changed, because both are then the same arrays in memory.
             if new.sections != sections {
                 let isNewSearch = new.place != .stays && new.place == place
@@ -112,6 +136,79 @@ struct CatalogTable: NSViewRepresentable {
                 updateRows()
             }
             showSelection()
+            tellLetter()
+        }
+
+        // MARK: Opening
+
+        /// Only a click in a row itself: one on a button in it is for the button.
+        @objc func clicked() {
+            guard let open, table.clickedRow >= 0, let item = item(at: table.clickedRow) else { return }
+            open(item.id)
+        }
+
+        func openSelected() -> Bool {
+            guard let open, table.selectedRow >= 0, let item = item(at: table.selectedRow) else { return false }
+            open(item.id)
+            return true
+        }
+
+        /// From the search box. Starts at the first row, unless something was chosen already.
+        private func takeFocus() {
+            guard table.numberOfRows > 0, table.enclosingScrollView?.isHidden == false else { return }
+            table.window?.makeFirstResponder(table)
+            if table.selectedRow < 0 {
+                table.selectRowIndexes([0], byExtendingSelection: false)
+                table.scrollRowToVisible(0)
+            }
+        }
+
+        /// The arrow keys work again right after going back.
+        func keepFocus(isActive: Bool, hadFocus: Bool) {
+            if isActive {
+                // Not when it comes back because of what is being typed in the search box.
+                if self.hadFocus, !(table.window?.firstResponder is NSText) { table.window?.makeFirstResponder(table) }
+                self.hadFocus = false
+            } else {
+                self.hadFocus = hadFocus || self.hadFocus
+                // Or macOS hands it to the search box, as if someone wants to type there.
+                if hadFocus { table.window?.makeFirstResponder(nil) }
+            }
+        }
+
+        // MARK: Letters
+
+        private func scroll(to letter: Character) {
+            guard let wanted = ListLink.letters.firstIndex(of: letter) else { return }
+            let items = sections.flatMap(\.items)
+            // Not every letter has something. Then the one after it.
+            let row = items.firstIndex { (ListLink.letters.firstIndex(of: ListLink.letter(of: $0)) ?? 0) >= wanted }
+            guard let row else { return }
+            table.scroll(NSPoint(x: 0, y: table.rect(ofRow: row).minY))
+        }
+
+        private func tellLetter() {
+            guard let link else { return }
+            let row = table.row(at: NSPoint(x: 0, y: max(0, top + 1)))
+            let letter = row >= 0 ? item(at: row).map(ListLink.letter) : nil
+            let taken = (table.enclosingScrollView?.frame.width ?? 0) - (table.enclosingScrollView?.contentView.frame.width ?? 0)
+            // Not in the middle of an update of the views around it.
+            Task { link.show(letter, scrollerWidth: max(0, taken)) }
+        }
+
+        @objc private func scrolled() { tellLetter() }
+
+        /// Typing a few letters goes to the first name that starts with them.
+        func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
+            item(at: row)?.displayName
+        }
+
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let identifier = NSUserInterfaceItemIdentifier("row")
+            if let view = tableView.makeView(withIdentifier: identifier, owner: nil) as? CatalogRowView { return view }
+            let view = CatalogRowView()
+            view.identifier = identifier
+            return view
         }
 
         /// Only the rows that exist. The others are made with the right marks when they are needed.
@@ -159,9 +256,12 @@ struct CatalogTable: NSViewRepresentable {
             return nil
         }
 
+        /// How far it is scrolled. Not from `visibleRect`: that is empty while a page lies over the list.
+        private var top: CGFloat { table.enclosingScrollView?.contentView.bounds.minY ?? 0 }
+
         /// The item at the top of the window, and how far it is scrolled out of view.
         private var topRow: (id: CatalogItem.ID, offset: CGFloat)? {
-            let top = table.visibleRect.minY
+            let top = top
             var row = table.row(at: NSPoint(x: 0, y: top))
             guard top > 0, row >= 0 else { return nil }
             if title(at: row) != nil { row += 1 }
@@ -221,6 +321,13 @@ struct CatalogTable: NSViewRepresentable {
             NotificationCenter.default.addObserver(
                 self, selector: #selector(revealSelection), name: NSView.frameDidChangeNotification,
                 object: scrollView.contentView)
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(scrolled), name: NSView.frameDidChangeNotification,
+                object: scrollView.contentView)
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
+                object: scrollView.contentView)
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int {
@@ -244,7 +351,8 @@ struct CatalogTable: NSViewRepresentable {
                 showsToken: lookAlikes.contains(item.id),
                 installed: installed?.item(item.id),
                 purpose: section.purpose ?? purpose,
-                changes: changes
+                changes: changes,
+                open: open.map { open in { open(item.id) } }
             )
         }
 
@@ -273,18 +381,78 @@ struct CatalogTable: NSViewRepresentable {
     }
 }
 
+/// A table that opens its row with Return.
+final class KeyTable: NSTableView {
+    var returnPressed: (() -> Bool)?
+
+    override func keyDown(with event: NSEvent) {
+        // Return, and Enter on a number pad.
+        if [36, 76].contains(event.keyCode), returnPressed?() == true { return }
+        super.keyDown(with: event)
+    }
+}
+
+/// The colour behind a row that is selected or under the pointer.
+private final class CatalogRowView: NSTableRowView {
+    private var isUnderPointer = false {
+        didSet { if isUnderPointer != oldValue { needsDisplay = true } }
+    }
+
+    // Text keeps its own colours: they read on this one too.
+    override var isEmphasized: Bool {
+        get { false }
+        set { needsDisplay = true }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        // A row can come under a pointer that stands still, and also leave it, while scrolling.
+        if let window, !isGroupRowStyle {
+            isUnderPointer = visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)) && window.isKeyWindow
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) { isUnderPointer = !isGroupRowStyle }
+    override func mouseExited(with event: NSEvent) { isUnderPointer = false }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        isUnderPointer = false
+    }
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        guard isUnderPointer, !isSelected else { return }
+        fill(Look.nsColor(\.fill))
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) { fill(Look.nsColor(\.selection)) }
+
+    private func fill(_ color: NSColor) {
+        color.setFill()
+        let shape = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 12, yRadius: 12)
+        shape.fill()
+        // Only there with Increase Contrast.
+        guard isSelected else { return }
+        Look.nsColor(\.outline).setStroke()
+        shape.stroke()
+    }
+}
+
 /// The title above a group of rows.
 final class TitleCell: NSTableCellView {
     init(_ title: String) {
         super.init(frame: .zero)
         let label = NSTextField(labelWithString: title)
         label.font = .systemFont(ofSize: NSFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .semibold)
-        label.textColor = .secondaryLabelColor
+        label.textColor = Look.nsColor(\.secondText)
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         textField = label
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: CatalogRow.inset),
             label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor),
             label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -5),
         ])
@@ -296,7 +464,7 @@ final class TitleCell: NSTableCellView {
     }
 }
 
-/// Puts a `CatalogRow` in the table, in the right colours for a selected row.
+/// Puts a `CatalogRow` in the table.
 private final class CatalogCell: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("item")
 
@@ -305,9 +473,9 @@ private final class CatalogCell: NSTableCellView {
     }
 
     override var backgroundStyle: NSView.BackgroundStyle {
-        didSet {
-            if backgroundStyle != oldValue { update() }
-        }
+        // The row never gets a dark background, so nothing has to turn white.
+        get { .normal }
+        set {}
     }
 
     private let host: NSHostingView<Content>
@@ -328,11 +496,7 @@ private final class CatalogCell: NSTableCellView {
         fatalError("Not used")
     }
 
-    private func update() {
-        var content = content
-        content.isHighlighted = backgroundStyle == .emphasized
-        host.rootView = content
-    }
+    private func update() { host.rootView = content }
 
     struct Content: View {
         let item: CatalogItem
@@ -340,7 +504,7 @@ private final class CatalogCell: NSTableCellView {
         let installed: InstalledItem?
         let purpose: CatalogRow.Purpose
         let changes: Changes
-        var isHighlighted = false
+        let open: (() -> Void)?
 
         var body: some View {
             CatalogRow(
@@ -348,9 +512,9 @@ private final class CatalogCell: NSTableCellView {
                 showsToken: showsToken,
                 installed: installed,
                 purpose: purpose,
-                changes: changes
+                changes: changes,
+                open: open
             )
-                .environment(\.backgroundProminence, isHighlighted ? .increased : .standard)
         }
     }
 }
