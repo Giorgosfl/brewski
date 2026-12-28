@@ -33,6 +33,34 @@
 # Every real uninstall is added to `uninstalls`, if that file is there. `uninstall-delay` is how long
 # it takes, `dry-delay` works too. What `brew info` says about one app goes in `info-<name>.json`.
 # What Homebrew wrote down about an app is in `Caskroom`, next to the folder that `brew` is in.
+#
+# Updating works there too. `newest.txt` says what the newest versions are, one per line:
+#   <formula or cask> <name> <version> [self]
+# With `self` it is an app that updates itself, which Homebrew only lists when asked for those too.
+# Whatever is installed in another version is outdated. `update` replaces that file with
+# `newest-next.txt`, if there is one. For the rest put words in files:
+#   update-case          offline, slow or breaks. Every `update` is added to `checks`, if that is there
+#   outdated-case        garbled or breaks
+#   pin-case             breaks. For holding things and for no longer doing so
+#   upgrade-<name>       what happens to one item. The first word is one of these:
+#     well               it works
+#     slow               takes a minute and then works. For cancelling
+#     password, breaks, offline, still-open
+#                        as for uninstalling. An app gets its old version back
+#     no-way-back        an app that doesn't get its old version back, so it is gone
+#     nothing            says it went well, and changes nothing
+#     disabled           no longer offered: the dry run mentions that, the real one refuses
+#     deprecated, source mentioned by the dry run: is phased out, has to be built on this Mac
+#     garbled            the dry run says something nobody has seen before
+#     manual, untrusted, needs-held
+#                        the dry run itself fails. The last one with what is held after it
+#   After it come words with what else changes:
+#     extra:<name>       comes along. Not mentioned by the dry run if it is for an app
+#     needs:<name>       has to be newer too
+#     follower:<name>    uses it, and is updated too if it is outdated. If it is held it stays
+#     maybe:<name>       the same, but in the end that turns out not to be needed
+# Every real update is added to `upgrades` and every (un)pin to `pins`, if those files are there.
+# While there is a file `upgrade-hold-<name>`, updating that one waits.
 set -u
 here="$(dirname "$0")"
 
@@ -56,18 +84,31 @@ would_install() {
     echo "==> Would install $1 $2${3:+ for $3}:"
 }
 
+# Only the names, for what an app needs. install_several <--cask or --formula> <name>...
+install_several() {
+    local kind="$1" name; shift
+    if [[ "$kind" == --cask ]]; then
+        would_install $# casks
+        echo "$*"
+    else
+        would_install $# formulae
+        for name in "$@"; do echo "$name 1.0 (1.6MB)"; done
+    fi
+}
+
 # install [--dry-run] <--cask or --formula> <name>
 install() {
-    local dry="" kind="" name=""
+    local dry="" kind="" name="" names=()
     for argument in "$@"; do
         case "$argument" in
             --dry-run) dry=yes ;;
             --cask | --formula) kind="$argument" ;;
             -*) echo "Error: invalid option: $argument" >&2; exit 1 ;;
-            *) name="$argument" ;;
+            *) name="$argument"; names+=("$argument") ;;
         esac
     done
     if [[ -z "$kind" || -z "$name" ]]; then echo "Error: say what it is" >&2; exit 1; fi
+    if [[ -n "$dry" && ${#names[@]} -gt 1 ]]; then install_several "$kind" "${names[@]}"; exit 0; fi
     local words=(well)
     if [[ -e "$here/case-${name//\//_}" ]]; then read -r -a words <"$here/case-${name//\//_}"; fi
     local how="${words[0]}" extras=("${words[@]:1}")
@@ -150,9 +191,11 @@ install() {
 #   version   prints the version in use. Nothing, and it fails, if it isn't there
 #   held      succeeds if it is held
 #   forget    takes out the version in use, and the item with its last version
+#   become    puts <version>, the next argument, in the place of the one in use
+#   pin       holds it, and unpin stops that
 installed() {
     /usr/bin/perl -MJSON::PP -e '
-        my ($file, $what, $kind, $name) = @ARGV;
+        my ($file, $what, $kind, $name, $new) = @ARGV;
         open(my $in, "<", $file) or exit 1;
         my $all = decode_json(do { local $/; <$in> });
         my $list = $all->{$kind eq "--cask" ? "casks" : "formulae"};
@@ -163,9 +206,17 @@ installed() {
         my $version = ($kind eq "--formula" && $found->{linked_keg}) || $versions->[-1]{version};
         if ($what eq "version") { print "$version\n"; exit 0 }
         if ($what eq "held") { exit($found->{pinned} ? 0 : 1) }
-        @$versions = grep { $_->{version} ne $version } @$versions;
-        $found->{linked_keg} = undef;
-        @$list = grep { $_ != $found } @$list if $kind eq "--cask" || !@$versions;
+        if ($what eq "pin" || $what eq "unpin") {
+            $found->{pinned} = $what eq "pin" ? JSON::PP::true : JSON::PP::false;
+        } elsif ($what eq "become") {
+            $found->{installed} = $new if $kind eq "--cask";
+            $_->{version} = $new for grep { $kind ne "--cask" && $_->{version} eq $version } @$versions;
+            $found->{linked_keg} = $new if $found->{linked_keg};
+        } else {
+            @$versions = grep { $_->{version} ne $version } @$versions;
+            $found->{linked_keg} = undef;
+            @$list = grep { $_ != $found } @$list if $kind eq "--cask" || !@$versions;
+        }
         open(my $out, ">", "$file.new") or exit 1;
         print $out encode_json($all);
         close($out);
@@ -285,6 +336,316 @@ uninstall() {
     exit $status
 }
 
+# The newest version. newest <--cask or --formula> <name>
+newest() {
+    local kind=formula
+    if [[ "$1" == --cask ]]; then kind=cask; fi
+    /usr/bin/awk -v kind="$kind" -v name="$2" '$1 == kind && $2 == name { print $3 }' "$here/newest.txt" 2>/dev/null
+}
+
+# Succeeds if there is a newer version. outdated_now <--cask or --formula> <name>
+outdated_now() {
+    local old new
+    old="$(installed version "$1" "$2")" || return 1
+    new="$(newest "$1" "$2")"
+    [[ -n "$new" && "$new" != "$old" ]]
+}
+
+# outdated --json=v2 [--greedy-auto-updates]
+outdated() {
+    case "$(cat "$here/outdated-case" 2>/dev/null)" in
+        garbled) echo '{"formulae": [{"name": "who knows"}], "casks": []}'; exit 0 ;;
+        breaks) echo "Error: something nobody has seen before" >&2; exit 1 ;;
+    esac
+    local all=""
+    for argument in "$@"; do
+        case "$argument" in
+            --json=v2) ;;
+            --greedy-auto-updates) all=yes ;;
+            *) echo "Error: invalid option: $argument" >&2; exit 1 ;;
+        esac
+    done
+    /usr/bin/perl -MJSON::PP -e '
+        my ($file, $newest, $all) = @ARGV;
+        open(my $in, "<", $file) or die "Error: nothing to read\n";
+        my $here = decode_json(do { local $/; <$in> });
+        my %newest;
+        if (open(my $lines, "<", $newest)) {
+            while (<$lines>) {
+                my ($kind, $name, $version, $self) = split;
+                $newest{"$kind $name"} = $version if defined $version && (!$self || $all);
+            }
+        }
+        my %answer = (formulae => [], casks => []);
+        for my $item (@{$here->{formulae}}) {
+            my $name = $item->{full_name} // $item->{name};
+            my @versions = map { $_->{version} } @{$item->{installed}};
+            my $new = $newest{"formula $name"} // next;
+            next if ($item->{linked_keg} // $versions[-1]) eq $new;
+            push @{$answer{formulae}}, { name => $name, installed_versions => \@versions, current_version => $new,
+                pinned => $item->{pinned} ? JSON::PP::true : JSON::PP::false,
+                pinned_version => $item->{pinned} ? $versions[-1] : undef };
+        }
+        for my $item (@{$here->{casks}}) {
+            my $new = $newest{"cask $item->{token}"} // next;
+            next if $item->{installed} eq $new;
+            push @{$answer{casks}}, { name => $item->{token}, installed_versions => [$item->{installed}],
+                current_version => $new, pinned => $item->{pinned} ? JSON::PP::true : JSON::PP::false,
+                pinned_version => $item->{pinned} ? $item->{installed} : undef };
+        }
+        print JSON::PP->new->pretty->canonical->encode(\%answer);
+    ' "$here/installed.json" "$here/newest.txt" "$all"
+}
+
+update() {
+    if [[ -e "$here/checks" ]]; then echo update >>"$here/checks"; fi
+    case "$(cat "$here/update-case" 2>/dev/null)" in
+        offline)
+            echo "fatal: unable to access 'https://github.com/Homebrew/homebrew-core/': Could not resolve host: github.com" >&2
+            echo "Error: Fetching /opt/homebrew/Library/Taps/homebrew/homebrew-core failed!" >&2
+            exit 1 ;;
+        breaks)
+            echo "Error: something nobody has seen before" >&2
+            exit 1 ;;
+        slow)
+            trap 'exit 130' INT
+            for ((step = 1; step <= 120; step++)); do sleep 0.5; done ;;
+    esac
+    if [[ -e "$here/newest-next.txt" ]]; then
+        cp "$here/newest-next.txt" "$here/newest.new" && mv "$here/newest.new" "$here/newest.txt"
+        echo "==> Updated Homebrew from 0.0.1 to 0.0.2."
+    else
+        echo "Already up-to-date."
+    fi
+}
+
+# upgrade [--dry-run] [--greedy-auto-updates] <--cask or --formula> <name>...
+upgrade() {
+    local dry="" kind="" names=()
+    for argument in "$@"; do
+        case "$argument" in
+            --dry-run) dry=yes ;;
+            --greedy-auto-updates) ;;
+            --cask | --formula) kind="$argument" ;;
+            -*) echo "Error: invalid option: $argument" >&2; exit 1 ;;
+            *) names+=("$argument") ;;
+        esac
+    done
+    if [[ -z "$kind" || ${#names[@]} == 0 ]]; then echo "Error: say what it is" >&2; exit 1; fi
+    if [[ -n "$dry" ]]; then sleep "$(cat "$here/dry-delay" 2>/dev/null || echo 0)"
+    elif [[ -e "$here/upgrades" ]]; then echo "$*" >>"$here/upgrades"; fi
+
+    # First everything that makes it refuse.
+    local name how words word other
+    for name in "${names[@]}"; do
+        if ! installed version "$kind" "$name" >/dev/null; then
+            if [[ "$kind" == --cask ]]; then echo "Error: Cask '$name' is not installed." >&2
+            else echo "Error: No such keg: /opt/homebrew/Cellar/$name" >&2; fi
+            exit 1
+        fi
+        if installed held "$kind" "$name"; then
+            echo "Error: Not upgrading 1 pinned package:" >&2
+            echo "$name $(newest "$kind" "$name")" >&2
+            exit 1
+        fi
+        read -r -a words <<<"$(cat "$here/upgrade-${name//\//_}" 2>/dev/null || echo well)"
+        case "${words[0]}" in
+            untrusted) echo "Error: Refusing to load formula $name from untrusted tap ${name%/*}." >&2; exit 1 ;;
+            manual)
+                echo "Error: Not upgrading 1 \`installer manual\` cask." >&2
+                echo "These casks can't be upgraded because they require manual installation: $name" >&2
+                exit 1 ;;
+            needs-held)
+                echo "Error: You must \`brew unpin ${words[*]:1}\` as installing $name requires the latest version of pinned dependencies." >&2
+                exit 1 ;;
+            garbled)
+                if [[ -n "$dry" ]]; then echo "==> The plan"; echo "$name, and who knows what else"; exit 0; fi ;;
+        esac
+    done
+
+    local requested=() extras=() needed=() followers=() held=() discontinued=() source=() removed=()
+    local all=" ${names[*]} "
+    for name in "${names[@]}"; do
+        if ! outdated_now "$kind" "$name"; then
+            echo "Warning: $name $(installed version "$kind" "$name") already installed" >&2
+            continue
+        fi
+        read -r -a words <<<"$(cat "$here/upgrade-${name//\//_}" 2>/dev/null || echo well)"
+        how="${words[0]}"
+        local old new size=""
+        old="$(installed version "$kind" "$name")"
+        new="$(newest "$kind" "$name")"
+        if [[ "$kind" == --formula ]]; then size=" (2.4MB)"; fi
+        requested+=("$name $old -> $new$size")
+        case "$how" in
+            deprecated | disabled) discontinued+=("$name ($how)") ;;
+            source) source+=("$name") ;;
+        esac
+        for word in "${words[@]:1}"; do
+            other="${word#*:}"
+            case "$word" in
+                extra:*) if ! installed version --formula "$other" >/dev/null; then extras+=("$other") ; fi ;;
+                needs:*)
+                    if [[ "$all" != *" $other "* ]] && outdated_now --formula "$other"; then
+                        needed+=("$other $(installed version --formula "$other") -> $(newest --formula "$other") (1.1MB)")
+                        all="$all$other "
+                    fi ;;
+                follower:* | maybe:*)
+                    if [[ "$all" == *" $other "* ]] || ! outdated_now --formula "$other"; then continue; fi
+                    if installed held --formula "$other"; then
+                        held+=("$other $(installed version --formula "$other") -> $(newest --formula "$other")")
+                    else
+                        followers+=("$other $(installed version --formula "$other") -> $(newest --formula "$other") (21.3MB)")
+                    fi
+                    all="$all$other " ;;
+            esac
+        done
+        if [[ -n "$dry" ]]; then continue; fi
+
+        echo "==> Upgrading $name"
+        echo "  $old -> $new"
+        while [[ -e "$here/upgrade-hold-${name//\//_}" ]]; do sleep 0.05; done
+        case "$how" in
+            offline)
+                echo "Error: Download failed: https://example.com/$name" >&2
+                echo "curl: (6) Could not resolve host: example.com" >&2
+                exit 1 ;;
+            disabled)
+                echo "Error: $name has been disabled because it is not maintained upstream!" >&2
+                exit 1 ;;
+        esac
+        for word in "${words[@]:1}"; do
+            other="${word#*:}"
+            case "$word" in
+                extra:*)
+                    if ! installed version --formula "$other" >/dev/null; then
+                        echo "==> Installing dependency: $other"
+                        remember --formula "$other" false
+                    fi ;;
+                needs:*) if outdated_now --formula "$other"; then
+                        echo "==> Upgrading dependency: $other"
+                        installed become --formula "$other" "$(newest --formula "$other")"
+                    fi ;;
+            esac
+        done
+        if [[ "$kind" == --cask ]]; then echo "==> Backing up App '$name.app' to '/nowhere/$name.app'"; fi
+        case "$how" in
+            slow)
+                trap 'echo "One sec, cleaning up..."; sleep 0.3; exit 130' INT
+                for ((step = 1; step <= 120; step++)); do echo "==> Step $step of 120"; sleep 0.5; done ;;
+            password)
+                echo "==> Running installer for $name with \`sudo\` (which may request your password)..."
+                echo "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper" >&2
+                echo "sudo: a password is required" >&2
+                echo "==> Purging files for version $new of Cask $name"
+                echo "Error: $name: Failure while executing; \`/usr/bin/sudo -u root -- /usr/sbin/installer\` exited with 1." >&2
+                exit 1 ;;
+            breaks)
+                echo "Error: $name: something nobody has seen before" >&2
+                exit 1 ;;
+            no-way-back)
+                echo "Error: Rolling back the failed upgrade of $name also failed: it is gone" >&2
+                echo "Error: $name: something nobody has seen before" >&2
+                installed forget "$kind" "$name"
+                exit 1 ;;
+            still-open)
+                echo "==> Quitting application 'com.example.$name'..."
+                echo "Warning: Application 'com.example.$name' did not quit." >&2 ;;
+            nothing) continue ;;
+        esac
+        installed become "$kind" "$name" "$new"
+        echo "$name was successfully upgraded!"
+        if [[ "$kind" == --formula ]]; then removed+=("/opt/homebrew/Cellar/$name/$old"); fi
+    done
+
+    if [[ -n "$dry" ]]; then
+        # What an app needs isn't mentioned.
+        if [[ "$kind" == --formula ]]; then
+            if [[ ${#extras[@]} == 1 ]]; then echo "==> Would install 1 dependency:"; echo "${extras[0]} 1.0"
+            elif [[ ${#extras[@]} -gt 1 ]]; then
+                echo "==> Would install ${#extras[@]} dependencies:"
+                printf '%s 1.0\n' "${extras[@]}"
+            fi
+        fi
+        if [[ ${#needed[@]} == 1 ]]; then echo "==> Would upgrade 1 dependency:"; echo "${needed[0]}"
+        elif [[ ${#needed[@]} -gt 1 ]]; then
+            echo "==> Would upgrade ${#needed[@]} dependencies:"
+            printf '%s\n' "${needed[@]}"
+        fi
+        several "Would upgrade" "requested outdated package" ${requested[@]+"${requested[@]}"}
+        several "Would upgrade" dependent ${followers[@]+"${followers[@]}"}
+        several "" "Pinned formula" ${held[@]+"${held[@]}"}
+        several "" "Deprecated or disabled package" ${discontinued[@]+"${discontinued[@]}"}
+        if [[ ${#source[@]} == 1 ]]; then
+            echo "==> 1 homebrew/core formula that would build from source"
+            echo "${source[0]}"
+        fi
+        exit 0
+    fi
+
+    if [[ -z "${HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK:-}" ]]; then
+        for name in "${names[@]}"; do
+            read -r -a words <<<"$(cat "$here/upgrade-${name//\//_}" 2>/dev/null || echo well)"
+            for word in "${words[@]:1}"; do
+                other="${word#*:}"
+                if [[ "$word" != follower:* ]] || installed held --formula "$other" || ! outdated_now --formula "$other"
+                then continue; fi
+                echo "==> Upgrading 1 dependent of upgraded formulae:"
+                echo "$other $(installed version --formula "$other") -> $(newest --formula "$other")"
+                installed become --formula "$other" "$(newest --formula "$other")"
+            done
+        done
+    fi
+    if [[ ${#removed[@]} -gt 0 ]]; then
+        echo "==> Running \`brew cleanup\`..."
+        for name in "${removed[@]}"; do echo "Removing: $name... (12 files, 1.6MB)"; done
+    fi
+}
+
+# A heading and its lines, or nothing without lines. several <words before the number> <word> <line>...
+several() {
+    local before="$1" word="$2"; shift 2
+    if [[ $# == 0 ]]; then return; fi
+    if [[ $# -gt 1 ]]; then
+        case "$word" in *formula) word="${word}e" ;; *) word="${word}s" ;; esac
+    fi
+    echo "==> ${before:+$before }$# $word"
+    printf '%s\n' "$@"
+}
+
+# pin or unpin <--cask or --formula> <name>
+pin() {
+    if [[ -e "$here/pins" ]]; then echo "$*" >>"$here/pins"; fi
+    if [[ -e "$here/pin-case" ]]; then echo "Error: something nobody has seen before" >&2; exit 1; fi
+    if ! installed version "$2" "$3" >/dev/null; then echo "Error: $3 not installed" >&2; exit 1; fi
+    if [[ "$1" == pin ]] && installed held "$2" "$3"; then echo "Warning: $3 already pinned" >&2; exit 0; fi
+    if [[ "$1" == unpin ]] && ! installed held "$2" "$3"; then echo "Warning: $3 not pinned" >&2; exit 0; fi
+    installed "$1" "$2" "$3"
+}
+
+# What is known about the newest versions of apps. info_of_apps <name>...
+info_of_apps() {
+    local name entries=()
+    for name in "$@"; do
+        if [[ -e "$here/info-${name//\//_}.json" ]]; then
+            entries+=("$(/usr/bin/perl -MJSON::PP -0ne \
+                'print join ",", map { encode_json($_) } @{decode_json($_)->{casks}}' "$here/info-${name//\//_}.json")")
+        elif [[ -n "$(newest --cask "$name")" ]]; then
+            local extra needs=""
+            for extra in $(cat "$here/upgrade-${name//\//_}" 2>/dev/null); do
+                if [[ "$extra" == extra:* ]]; then needs="$needs${needs:+, }\"${extra#extra:}\""; fi
+            done
+            entries+=("{\"token\": \"$name\", \"full_token\": \"$name\", \"depends_on\": {\"formula\": [$needs]},
+                \"artifacts\": [{\"app\": [\"$name.app\"]}]}")
+        else
+            echo "Error: No available formula or cask with the name \"$name\"." >&2
+            exit 1
+        fi
+    done
+    local IFS=,
+    echo "{\"formulae\": [], \"casks\": [${entries[*]}]}"
+}
+
 case "${1:-}" in
     --version)
         echo "Homebrew 0.0.0-fake" ;;
@@ -303,6 +664,11 @@ case "${1:-}" in
         /usr/bin/env ;;
     # What is installed. Every time is counted in `reads`, if that file is there.
     info)
+        if [[ "$*" == "info --json=v2 --cask "* && -e "$here/newest.txt" ]]; then
+            shift 3
+            info_of_apps "$@"
+            exit
+        fi
         if [[ "$*" != *--installed* ]]; then
             for argument in "$@"; do name="$argument"; done
             cat "$here/info-${name//\//_}.json" 2>/dev/null && exit 0
@@ -324,6 +690,16 @@ case "${1:-}" in
     uninstall)
         shift
         uninstall "$@" ;;
+    update)
+        update ;;
+    outdated)
+        shift
+        outdated "$@" ;;
+    upgrade)
+        shift
+        upgrade "$@" ;;
+    pin | unpin)
+        pin "$@" ;;
     # Changes what is installed to what is in another folder. becomes <folder> [exit code]
     becomes)
         echo "==> Changing what is installed"
