@@ -1,5 +1,3 @@
-import Foundation
-
 extension JobReport {
     /// What became of installing something.
     /// - Parameters:
@@ -54,10 +52,8 @@ extension JobReport {
     }
 
     private static func staying(_ names: [String]) -> String {
-        let shown = names.count > 4 ? names.prefix(3) + ["\(names.count - 3) more"] : names[...]
-        let list = Array(shown).formatted(.list(type: .and).locale(Locale(identifier: "en")))
-        return names.count == 1
-            ? "An extra that came along is still here: \(list)."
-            : "\(names.count) extras that came along are still here: \(list)."
+        names.count == 1
+            ? "An extra that came along is still here: \(names.asList)."
+            : "\(names.count) extras that came along are still here: \(names.asList)."
     }
 }

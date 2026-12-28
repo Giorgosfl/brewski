@@ -96,7 +96,7 @@ private struct InstallSheet: View {
         [
             PartList.Section(title: "Extras that come along", parts: plan.extras),
             PartList.Section(title: "Already here, gets a newer version", parts: plan.updates),
-        ].filter { !$0.parts.isEmpty }
+        ].filter { !$0.rows.isEmpty }
     }
 
     private func paragraph(_ text: String) -> some View {

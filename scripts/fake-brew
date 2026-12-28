@@ -18,6 +18,21 @@
 #   nothing              the dry run finds nothing to do
 #   untrusted, unknown   the dry run itself fails
 # The words after it are the extras. Every real install is added to `installs`, if that file is there.
+# While there is a file `install-hold`, installing waits.
+#
+# Uninstalling works there too, and takes the item out of `installed.json`. What is held there is
+# refused. For the rest put words in `uninstall-<name>`:
+#   well                 it works. The words after it are the extras that nothing needs any more
+#   slow                 takes a minute and then works. For cancelling
+#   password, breaks, no-access, still-open
+#                        after the dry run went well: goes wrong in that way, or in the last
+#                        case works although the app didn't close
+#   needed               the words after it are what needs it, so it is refused
+#   late-needed          the same, but the dry run doesn't notice
+#   garbled              the dry run says something nobody has seen before
+# Every real uninstall is added to `uninstalls`, if that file is there. `uninstall-delay` is how long
+# it takes, `dry-delay` works too. What `brew info` says about one app goes in `info-<name>.json`.
+# What Homebrew wrote down about an app is in `Caskroom`, next to the folder that `brew` is in.
 set -u
 here="$(dirname "$0")"
 
@@ -94,6 +109,7 @@ install() {
     if [[ -e "$here/installs" ]]; then echo "$*" >>"$here/installs"; fi
     echo "==> Fetching downloads for: $name"
     sleep "$(cat "$here/install-delay" 2>/dev/null || echo 0)"
+    while [[ -e "$here/install-hold" ]]; do sleep 0.05; done
     case "$how" in
         offline)
             echo "Error: Download failed: https://example.com/$name" >&2
@@ -130,6 +146,145 @@ install() {
     echo "$name was successfully installed!"
 }
 
+# Does something with what is in `installed.json`. installed <what> <--cask or --formula> <name>
+#   version   prints the version in use. Nothing, and it fails, if it isn't there
+#   held      succeeds if it is held
+#   forget    takes out the version in use, and the item with its last version
+installed() {
+    /usr/bin/perl -MJSON::PP -e '
+        my ($file, $what, $kind, $name) = @ARGV;
+        open(my $in, "<", $file) or exit 1;
+        my $all = decode_json(do { local $/; <$in> });
+        my $list = $all->{$kind eq "--cask" ? "casks" : "formulae"};
+        my @keys = $kind eq "--cask" ? qw(token full_token) : qw(name full_name);
+        my ($found) = grep { my $item = $_; grep { ($item->{$_} // "") eq $name } @keys } @$list;
+        exit 1 unless $found;
+        my $versions = $kind eq "--cask" ? [{ version => $found->{installed} }] : $found->{installed};
+        my $version = ($kind eq "--formula" && $found->{linked_keg}) || $versions->[-1]{version};
+        if ($what eq "version") { print "$version\n"; exit 0 }
+        if ($what eq "held") { exit($found->{pinned} ? 0 : 1) }
+        @$versions = grep { $_->{version} ne $version } @$versions;
+        $found->{linked_keg} = undef;
+        @$list = grep { $_ != $found } @$list if $kind eq "--cask" || !@$versions;
+        open(my $out, ">", "$file.new") or exit 1;
+        print $out encode_json($all);
+        close($out);
+        rename("$file.new", $file);
+    ' "$here/installed.json" "$@"
+}
+
+# Everything after the first word of a sentence like "a, b and c".
+sentence() {
+    local text="$1"; shift
+    while [[ $# -gt 1 ]]; do text="$text, $1"; shift; done
+    if [[ $# -gt 0 ]]; then text="$text and $1"; fi
+    printf '%s' "$text"
+}
+
+# uninstall [--dry-run] [--zap] <--cask or --formula> <name>...
+uninstall() {
+    local dry="" zap="" kind="" names=()
+    for argument in "$@"; do
+        case "$argument" in
+            --dry-run) dry=yes ;;
+            --zap) zap=yes ;;
+            --cask | --formula) kind="$argument" ;;
+            -*) echo "Error: invalid option: $argument" >&2; exit 1 ;;
+            *) names+=("$argument") ;;
+        esac
+    done
+    if [[ -z "$kind" || ${#names[@]} == 0 ]]; then echo "Error: say what it is" >&2; exit 1; fi
+    if [[ -n "$zap" && "$kind" == --formula ]]; then
+        echo "Error: Options --formula and --zap are mutually exclusive." >&2; exit 1
+    fi
+    if [[ -n "$dry" ]]; then sleep "$(cat "$here/dry-delay" 2>/dev/null || echo 0)"
+    elif [[ -e "$here/uninstalls" ]]; then echo "$*" >>"$here/uninstalls"; fi
+
+    # First everything that makes it refuse, before anything is changed.
+    local name words how unused=() status=0
+    for name in "${names[@]}"; do
+        if ! installed version "$kind" "$name" >/dev/null; then
+            if [[ "$kind" == --cask ]]; then echo "Error: Cask '$name' is not installed." >&2
+            else echo "Error: No such keg: /opt/homebrew/Cellar/$name" >&2; fi
+            exit 1
+        fi
+        words=(well)
+        if [[ -e "$here/uninstall-${name//\//_}" ]]; then read -r -a words <"$here/uninstall-${name//\//_}"; fi
+        how="${words[0]}"
+        if [[ "$how" == needed || ("$how" == late-needed && -z "$dry") ]]; then
+            local verb=is
+            if [[ ${#words[@]} -gt 2 ]]; then verb=are; fi
+            echo "Error: Refusing to uninstall /opt/homebrew/Cellar/$name/1.0" >&2
+            echo "because it is required by $(sentence "${words[@]:1}"), which $verb currently installed." >&2
+            echo "You can override this and force removal with:" >&2
+            echo "  brew uninstall --ignore-dependencies ${names[*]}" >&2
+            exit 1
+        fi
+        case "$how" in
+            needed | late-needed) ;;
+            *) unused+=(${words[@]:1}) ;;
+        esac
+    done
+
+    for name in "${names[@]}"; do
+        if installed held "$kind" "$name"; then
+            echo "Error: $name is pinned. You must unpin it to uninstall." >&2
+            status=1
+            continue
+        fi
+        words=(well)
+        if [[ -e "$here/uninstall-${name//\//_}" ]]; then read -r -a words <"$here/uninstall-${name//\//_}"; fi
+        how="${words[0]}"
+        if [[ -n "$dry" ]]; then
+            if [[ "$how" == garbled ]]; then echo "==> The plan"; echo "$name, and who knows what else"; exit 0; fi
+            if [[ "$kind" == --cask ]]; then echo "Would uninstall Cask ${name##*/}"
+            else
+                echo "Would uninstall ${name##*/} $(installed version "$kind" "$name")"
+                echo "/opt/homebrew/bin/${name##*/}"
+            fi
+            continue
+        fi
+        if [[ "$kind" == --cask && -n "$zap" ]]; then echo "==> Zapping Cask $name"
+        elif [[ "$kind" == --cask ]]; then echo "==> Uninstalling Cask $name"
+        else echo "Uninstalling /opt/homebrew/Cellar/$name/$(installed version "$kind" "$name")... (12 files, 1.6MB)"; fi
+        sleep "$(cat "$here/uninstall-delay" 2>/dev/null || echo 0)"
+        case "$how" in
+            slow)
+                trap 'echo "One sec, cleaning up..."; sleep 0.3; exit 130' INT
+                for ((step = 1; step <= 120; step++)); do echo "==> Step $step of 120"; sleep 0.5; done ;;
+            password)
+                echo "==> Uninstalling packages with \`sudo\` (which may request your password)..."
+                echo "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper" >&2
+                echo "sudo: a password is required" >&2
+                echo "Error: Failure while executing; \`/usr/bin/sudo -u root -- /usr/bin/xargs\` exited with 1." >&2
+                exit 1 ;;
+            breaks)
+                echo "Error: $name: something nobody has seen before" >&2
+                exit 1 ;;
+            no-access)
+                echo "Error: Unable to remove some files. Please enable Full Disk Access for your terminal under System Settings → Privacy & Security → Full Disk Access." >&2
+                exit 1 ;;
+            still-open)
+                echo "==> Quitting application 'com.example.$name'..."
+                echo "Warning: Application 'com.example.$name' did not quit." >&2 ;;
+        esac
+        installed forget "$kind" "$name"
+    done
+
+    # Like Homebrew: tidies up by itself, unless told not to or something went wrong.
+    if [[ ${#unused[@]} -gt 0 && $status == 0 && -z "${HOMEBREW_NO_AUTOREMOVE:-}" ]]; then
+        local word=formulae verb="Autoremoving"
+        if [[ ${#unused[@]} == 1 ]]; then word=formula; fi
+        if [[ -n "$dry" ]]; then verb="Would autoremove"; fi
+        echo "==> $verb ${#unused[@]} unneeded $word:"
+        printf '%s\n' "${unused[@]}"
+        if [[ -z "$dry" ]]; then
+            for name in "${unused[@]}"; do installed forget --formula "$name"; done
+        fi
+    fi
+    exit $status
+}
+
 case "${1:-}" in
     --version)
         echo "Homebrew 0.0.0-fake" ;;
@@ -148,6 +303,12 @@ case "${1:-}" in
         /usr/bin/env ;;
     # What is installed. Every time is counted in `reads`, if that file is there.
     info)
+        if [[ "$*" != *--installed* ]]; then
+            for argument in "$@"; do name="$argument"; done
+            cat "$here/info-${name//\//_}.json" 2>/dev/null && exit 0
+            echo "Error: No available formula or cask with the name \"$name\"." >&2
+            exit 1
+        fi
         if [[ -e "$here/reads" ]]; then echo read >>"$here/reads"; fi
         answer="$(cat "$here/installed.json" 2>/dev/null)" || { echo "Error: nothing to read" >&2; exit 1; }
         if [[ -e "$here/delay" ]]; then sleep "$(cat "$here/delay")"; fi
@@ -160,6 +321,9 @@ case "${1:-}" in
     install)
         shift
         install "$@" ;;
+    uninstall)
+        shift
+        uninstall "$@" ;;
     # Changes what is installed to what is in another folder. becomes <folder> [exit code]
     becomes)
         echo "==> Changing what is installed"

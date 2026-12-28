@@ -30,11 +30,17 @@ struct RootView: View {
         }
         .frame(minWidth: 860, minHeight: 480)
         .installQuestion(changes.installer, lookAlikes: catalog.lookAlikes)
+        .uninstallQuestion(changes.uninstaller, lookAlikes: lookAlikes)
         .task { await homebrew.refresh() }
         // As soon as Homebrew is found, also when that is later than the start.
         .task(id: homebrew.runner) { await changes.installed.refresh() }
         // Loaded here, not in Browse, so changing section doesn't interrupt it.
         .task { await catalog.load() }
+    }
+
+    /// Also those that only exist among what is installed, for example from an unofficial source.
+    private var lookAlikes: Set<CatalogItem.ID> {
+        catalog.lookAlikes.union(changes.installed.contents?.lookAlikes ?? [])
     }
 
     @ViewBuilder private var sectionContent: some View {

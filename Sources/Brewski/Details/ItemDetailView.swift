@@ -42,6 +42,7 @@ private struct ItemDetails: View {
         VStack(alignment: .leading, spacing: 20) {
             header
             InstallArea(item: item, changes: changes)
+            if installed != nil { UninstallArea(item: item, showsToken: showsToken, changes: changes) }
             if let notice {
                 NoticeBanner(notice: notice)
             }

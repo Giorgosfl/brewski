@@ -161,13 +161,14 @@ import Testing
     }
 
     @Test func severalCanWait() async throws {
-        try homebrew.write("0.3", to: "install-delay")
+        try homebrew.write("", to: "install-hold")
         _ = try await answer(for: app)
         installer.confirm()
         _ = try await answer(for: tool)
         installer.confirm()
         #expect(installer.state(of: app) == .busy(.working))
         #expect(installer.state(of: tool) == .busy(.waiting))
+        try homebrew.remove("install-hold")
         let jobs = queue.jobs
         try await eventually { jobs.allSatisfy { $0.report != nil } }
         #expect(installer.state(of: app) == .installed)
