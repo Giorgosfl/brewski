@@ -126,17 +126,20 @@ BREWSKI_BREW_PATHS=/some/folder/brew BREWSKI_FAKE_BREW=/some/folder/brew scripts
 
 ## Changing something
 
-`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed and the `Installer`. A new kind of change, such as uninstalling, gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
+`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed, the `Installer` and the `Uninstaller`. A new kind of change, such as updating, gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
 
 These parts are meant for every kind of change. The logic is in `Sources/BrewskiCore/Changes/`, the views are in `Sources/Brewski/Changes/`:
 
 | | |
 | --- | --- |
 | `item.id.kind.brewOption` | `--cask` or `--formula`. Always pass it. |
-| `DryRun` | Reads what `install` and `upgrade` print with `--dry-run`. `nil` if there is anything in it that it doesn't know. `uninstall` prints something else. |
+| `DryRun` | Reads what `install` and `upgrade` print with `--dry-run`. `nil` if there is anything in it that it doesn't know. `uninstall` prints something else, which `UninstallDryRun` reads. |
+| `ChangePart` | One thing a change affects besides the item itself, looked up in the catalog and in what is installed. |
+| `[String].asList` | "a, b, and c". With more than four, three names and "5 more". |
 | `BrewProblem` | The failures Brewski has words for. To add one: a case, a line in `rules`, its `explanation` and a test. |
 | `JobReport` | What became of a job, in plain words. Give `queue.add` a `report` closure and the activity area shows it. |
-| `ConfirmationSheet` | The question before anything changes, with `PartList` for what else is affected and `HomebrewWords` for output. |
+| `ConfirmationSheet` | The question before anything changes. `.confirmRemoval` is for what can't be undone: Return doesn't confirm it. `HomebrewWords` shows output. |
+| `PartList` | The list in such a question, in one or more groups. Takes `ChangePart`s, or any `Row`. Only the rows on screen are made. |
 | `BusyMark` | Waiting, Working and so on, instead of a button. |
 
 ### Installing
@@ -152,6 +155,28 @@ Things Homebrew does that you wouldn't expect:
 - Installing can also upgrade the item, and clean up old files and extras nobody needs. `BrewCommand.install` turns both off.
 - Never use `--force` or `--adopt`: they replace what someone put there on their own.
 
+### Uninstalling
+
+1. `uninstaller.state(of: item)` decides about the button, as for installing. If the last read of what is installed failed, that is "not known", so there is no button.
+2. `uninstaller.ask(about: item.id)` runs `brew uninstall --dry-run`, reads what Homebrew wrote down about an app (`AppRecord`), and `UninstallSheet` shows the `UninstallAnswer`. **If Brewski can't make sense of the dry run, it doesn't uninstall.** Installing is less strict.
+3. `uninstaller.confirm()` adds the job. If that worked and the item is really gone, the extras from the question go in a second job, by name.
+
+| | |
+| --- | --- |
+| Look | `brew uninstall --dry-run --cask\|--formula <name>` |
+| Uninstall | `brew uninstall [--zap] --cask\|--formula <name>`, with `HOMEBREW_NO_AUTOREMOVE=1` |
+| Its extras | `brew uninstall --formula <extra> <extra>`, with `HOMEBREW_NO_AUTOREMOVE=1` |
+
+Never `--force` or `--ignore-dependencies`, and never `unpin` without asking.
+
+Things Homebrew does that you wouldn't expect:
+
+- By itself, a real uninstall works out again which extras nobody needs, and that can be more than the dry run said. That is why this is off and the extras go by name.
+- For an app, the dry run says only its name, also with `--zap`. What goes is in the `Caskroom` folder: in `.metadata/<version>/<time>/Casks/<name>.json`, or in `.metadata/INSTALL_RECEIPT.json`. The uninstall uses those too. `brew info` describes the newest version, which can differ, so it is only used when neither is there.
+- That record says what Homebrew will look for, not what is on this Mac. Names can have `*` in them, and what a script or an installer package does can't be listed. `UninstallPlan+Wording.swift` says so in the question.
+- With several versions only the one in use goes.
+- `--zap` deletes the settings after the app. If macOS refuses that, the app is gone but Homebrew still calls it installed.
+
 ## Trying commands
 
 To try commands without touching Homebrew, `scripts/fake-brew` stands in for `brew`. This adds a Try menu, in debug builds only:
@@ -160,7 +185,7 @@ To try commands without touching Homebrew, `scripts/fake-brew` stands in for `br
 BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 ```
 
-**To try installing, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the Install buttons use the real Homebrew. In such a folder installing works and changes `installed.json`. Files called `case-<name>` make it bring extras, take long or go wrong; the top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
+**To try installing or uninstalling, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder both work and change only `installed.json`. Files called `case-<name>` (installing) and `uninstall-<name>` make it bring extras, take long or go wrong. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
 
 ## Things that will catch you out
 
