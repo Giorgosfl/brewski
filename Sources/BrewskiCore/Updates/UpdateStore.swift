@@ -18,6 +18,11 @@ public final class UpdateStore {
         }
     }
 
+    /// How often Brewski looks by itself. Remembered.
+    public var schedule: UpdateSchedule {
+        didSet { defaults.set(schedule.rawValue, forKey: Self.scheduleKey) }
+    }
+
     /// When Homebrew last got the newest list for Brewski. Remembered.
     public private(set) var lastChecked: Date?
     public private(set) var isChecking = false
@@ -41,13 +46,13 @@ public final class UpdateStore {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var lastAttempt: Date?
     @ObservationIgnored private var readCount = 0
+    @ObservationIgnored private var checkHandlers: [@MainActor () -> Void] = []
     /// The Homebrew that everything here is about.
     @ObservationIgnored private var source: BrewRunner?
 
     private static let optionKey = "includesSelfUpdatingApps"
     private static let lastCheckedKey = "lastUpdateCheck"
-    /// How old the list may get before Brewski looks by itself.
-    static let checkInterval: TimeInterval = 6 * 60 * 60
+    private static let scheduleKey = "updateSchedule"
     /// How soon it tries again by itself after a check that failed.
     static let retryInterval: TimeInterval = 30 * 60
 
@@ -69,6 +74,8 @@ public final class UpdateStore {
         self.now = now
         self.runner = runner
         includesSelfUpdating = defaults.bool(forKey: Self.optionKey)
+        // Something unknown, for example from a newer version, counts as no choice.
+        schedule = (defaults.object(forKey: Self.scheduleKey) as? String).flatMap(UpdateSchedule.init) ?? .everySixHours
         lastChecked = defaults.object(forKey: Self.lastCheckedKey) as? Date
         installed.alongEveryRead { [weak self] in await self?.read() }
     }
@@ -177,16 +184,24 @@ public final class UpdateStore {
                 checkProblem = Trouble(result.outcome, result.output.after(job.command))
             }
             isChecking = false
+            if result.outcome == .succeeded { checkHandlers.forEach { $0() } }
         }
     }
 
-    /// For moments at which Brewski may look by itself: checks if the last time is long enough ago.
+    /// Calls `handler` after every check that worked, once it is known what is outdated.
+    func afterEveryCheck(_ handler: @escaping @MainActor () -> Void) {
+        checkHandlers.append(handler)
+    }
+
+    /// For moments at which Brewski may look by itself: checks if the last time is long enough ago
+    /// for `schedule`.
     public func checkIfDue() {
+        guard let interval = schedule.interval else { return }
         func isRecent(_ date: Date?, _ interval: TimeInterval) -> Bool {
             // Not when it is in the future, because the clock was wrong then.
             date.map { (0..<interval).contains(now().timeIntervalSince($0)) } ?? false
         }
-        guard !isRecent(lastChecked, Self.checkInterval), !isRecent(lastAttempt, Self.retryInterval) else { return }
+        guard !isRecent(lastChecked, interval), !isRecent(lastAttempt, Self.retryInterval) else { return }
         check()
     }
 }

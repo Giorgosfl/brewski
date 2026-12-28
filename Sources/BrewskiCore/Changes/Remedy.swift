@@ -34,6 +34,7 @@ public enum SettingsPage: Hashable, Sendable, CaseIterable {
     case fullDiskAccess
     case softwareUpdate
     case dateAndTime
+    case notifications
 
     /// What macOS calls it.
     public var title: String {
@@ -42,6 +43,7 @@ public enum SettingsPage: Hashable, Sendable, CaseIterable {
         case .fullDiskAccess: "Full Disk Access"
         case .softwareUpdate: "Software Update"
         case .dateAndTime: "Date & Time"
+        case .notifications: "Notifications"
         }
     }
 
@@ -51,6 +53,7 @@ public enum SettingsPage: Hashable, Sendable, CaseIterable {
         case .fullDiskAccess: "com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"
         case .softwareUpdate: "com.apple.Software-Update-Settings.extension"
         case .dateAndTime: "com.apple.Date-Time-Settings.extension"
+        case .notifications: "com.apple.Notifications-Settings.extension"
         }
         return URL(string: "x-apple.systempreferences:\(page)")!
     }

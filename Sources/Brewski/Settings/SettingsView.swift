@@ -4,13 +4,27 @@ import SwiftUI
 /// The Settings window. Each group of settings is a `SettingsGroup` under the others.
 struct SettingsView: View {
     let appearance: AppearanceChoice
+    let homebrew: HomebrewModel
+    let changes: Changes
+    let notices: UpdateNotices
+
+    @ViewState private var height: CGFloat = 760
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            AppearanceSettings(choice: appearance)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                AppearanceSettings(choice: appearance)
+                UpdateSettings(changes: changes, notices: notices)
+                InstalledSettings()
+                SettingsGroup(title: "Homebrew") { HomebrewPlaceView(homebrew: homebrew) }
+            }
+            .padding(28)
+            .frame(width: 640, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
-        .padding(28)
-        .frame(width: 640, alignment: .leading)
+        .scrollBounceBehavior(.basedOnSize)
+        // As high as it needs, but not higher than a small screen.
+        .frame(width: 640, height: min(height, (NSScreen.main?.visibleFrame.height ?? 800) - 40))
         .background(Look.background)
         .foregroundStyle(Look.text)
     }
@@ -26,6 +40,127 @@ struct SettingsGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title, note: note)
             content
+        }
+    }
+}
+
+/// One setting: what it is, what it means, and the switch or menu for it.
+private struct SettingLine<Control: View>: View {
+    let title: String
+    let note: String
+    @ViewBuilder let control: Control
+
+    var body: some View {
+        HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).look(.body).fontWeight(.semibold)
+                Text(note)
+                    .look(.description)
+                    .foregroundStyle(Look.secondText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // The control says the same.
+            .accessibilityHidden(true)
+            Spacer(minLength: 0)
+            control
+                .labelsHidden()
+                .accessibilityLabel(title)
+                .accessibilityHint(note)
+        }
+        .padding(.vertical, 8)
+        .frame(minHeight: 52)
+    }
+}
+
+private struct UpdateSettings: View {
+    let changes: Changes
+    let notices: UpdateNotices
+
+    private var updates: UpdateStore { changes.updates }
+
+    var body: some View {
+        SettingsGroup(title: "Updates") {
+            VStack(alignment: .leading, spacing: 0) {
+                SettingLine(
+                    title: "Check for updates",
+                    note: "Brewski asks Homebrew what is new, but only while Brewski is open. Nothing is installed without asking."
+                ) {
+                    Picker("Check for updates", selection: Binding(get: { updates.schedule }, set: choose)) {
+                        ForEach(UpdateSchedule.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .fixedSize()
+                }
+                Hairline()
+                SettingLine(title: "Tell me when updates are ready", note: noticeNote) {
+                    Toggle("Tell me when updates are ready", isOn: Binding(get: { notices.isOn }, set: notify))
+                        .toggleStyle(.switch)
+                        .disabled(updates.schedule == .onlyWhenAsked || notices.isAsking)
+                }
+                if notices.isRefused { refusal.padding(.bottom, 12) }
+                Hairline()
+                SettingLine(
+                    title: "Include all apps that update themselves",
+                    note: "Homebrew already lists the ones it can see are out of date. The others have probably updated themselves already."
+                ) {
+                    Toggle("Include all apps that update themselves", isOn: Binding(
+                        get: { updates.includesSelfUpdating }, set: { updates.includesSelfUpdating = $0 }))
+                        .toggleStyle(.switch)
+                        .disabled(changes.updater.progress?.isOver == false)
+                }
+            }
+        }
+        .task { await notices.lookAtPermission() }
+    }
+
+    private var noticeNote: String {
+        updates.schedule == .onlyWhenAsked
+            ? "Only possible when Brewski checks by itself."
+            : "One quiet notification when there is something new and you are in another app."
+    }
+
+    private var refusal: some View {
+        NoteBox(tone: .warning, symbol: "bell.slash") {
+            HStack(spacing: 14) {
+                Text("macOS doesn't let Brewski show notifications. Allow them for Brewski in System Settings, under "
+                    + "Notifications\(notices.isOn ? "." : ", then turn this on again.")")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button(Remedy.openSettings(.notifications).title) { NSWorkspace.shared.open(SettingsPage.notifications.url) }
+                    .buttonStyle(.look())
+            }
+        }
+    }
+
+    private func choose(_ schedule: UpdateSchedule) {
+        updates.schedule = schedule
+        changes.checkForUpdatesIfDue()
+    }
+
+    private func notify(_ isOn: Bool) {
+        if isOn { Task { await notices.turnOn() } } else { notices.turnOff() }
+    }
+}
+
+extension UpdateSchedule {
+    fileprivate var title: String {
+        switch self {
+        case .everySixHours: "Every 6 hours"
+        case .daily: "Every day"
+        case .weekly: "Every week"
+        case .onlyWhenAsked: "Only when I ask"
+        }
+    }
+}
+
+private struct InstalledSettings: View {
+    /// The same one as in Installed.
+    @AppStorage("showsExtras") private var showsExtras = false
+
+    var body: some View {
+        SettingsGroup(title: "Installed") {
+            SettingLine(title: "Show extras", note: "Things that came along because something you chose needs them.") {
+                Toggle("Show extras", isOn: $showsExtras).toggleStyle(.switch)
+            }
         }
     }
 }
