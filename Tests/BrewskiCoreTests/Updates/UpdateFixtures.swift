@@ -51,13 +51,17 @@ enum UpdateFixtures {
     static let studio = CatalogItem.ID(kind: .app, token: "sample-studio")
     static let chat = CatalogItem.ID(kind: .app, token: "sample-chat")
 
-    /// Settings that are gone afterwards.
-    static func defaults() -> UserDefaults {
-        let name = "brewski-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
-    }
+    static func defaults() -> UserDefaults { MemoryDefaults(suiteName: nil)! }
+}
+
+/// Settings that are never written to disk. Real ones leave a file behind for every test.
+private final class MemoryDefaults: UserDefaults {
+    private var values: [String: Any] = [:]
+
+    override func object(forKey key: String) -> Any? { values[key] }
+    override func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
+    override func set(_ value: Any?, forKey key: String) { values[key] = value }
+    override func set(_ value: Bool, forKey key: String) { values[key] = value }
 }
 
 extension FakeHomebrew {
