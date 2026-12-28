@@ -1,6 +1,7 @@
 #!/bin/bash
 # Stands in for `brew` in tests and when trying the app, so nothing on the Mac ever changes.
-# The first argument says how to behave. Try it in a debug build with:
+# The first argument says how to behave, for example `silent [seconds]`: says something once and then
+# nothing for that long. Try it in a debug build with:
 #   BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 #
 # To pretend that something is installed, make a folder with a link to this script and the answer
