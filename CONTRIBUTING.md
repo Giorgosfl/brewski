@@ -381,6 +381,16 @@ echo password >/some/folder/case-zoom
 
 `BREWSKI_STANDARD_ACCOUNT=1` shows what a standard account gets to see. `scripts/find-password` looks for a made-up password in files and in the system log.
 
+## The app bundle, the version and the icon
+
+`scripts/bundle.sh` makes the bundle for both `scripts/run.sh` and `scripts/package.sh`. Change it there, not in one of the two.
+
+- **The version** is in the file `VERSION` and nowhere else. The oldest macOS comes from `Package.swift`.
+- **The SDK stamp.** Swift Package Manager stamps programs as built with the oldest macOS they run on, and then newer ones draw the old controls. `bundle.sh` tells the linker the real SDK. A plain `swift build` still has the old stamp, so judge how things look only in a bundle. `vtool -show-build <program>` shows it.
+- **Signing.** Helper first, then the app, and nothing in it may change after that. `BREWSKI_SIGN_IDENTITY` says who signs it. Without it the signature is only good for this Mac.
+- **`package.sh` leaves other copies alone.** It works in `dist/release/` and stops if the app in there is open.
+- **The icon** is drawn by `icon/draw-icon.swift`, every size on its own. After a change run `scripts/make-icon.sh` and commit `icon/Brewski.icns`. The comments in it say why two sizes are left out.
+
 ## Things that will catch you out
 
 - **Write `@ViewState`, not `@State`.** In the macOS 27 SDK `@State` is a macro that only full Xcode can expand. `@ViewState` is the same thing under another name (`Sources/Brewski/App/ViewState.swift`).

@@ -14,9 +14,13 @@ A friendly Mac app for [Homebrew](https://brew.sh). Browse, install, update and 
 
 Each step is confirmed working before the next one starts.
 
+## What you need
+
+A Mac with Apple silicon (M1 or newer) and macOS 15 or later. Brewski doesn't run on Macs with an Intel processor.
+
 ## Build and run
 
-You need macOS 15 or later and Apple's Command Line Tools with Swift 6.2 or later. Full Xcode isn't needed.
+You also need Apple's Command Line Tools with Swift 6.2 or later. Full Xcode isn't needed.
 
 Build and open the app:
 
@@ -25,6 +29,14 @@ scripts/run.sh
 ```
 
 It puts `Brewski.app` in `dist/`. Add `--debug` for quicker rebuilds while working on it.
+
+Make a finished app and a zip of it, without opening it:
+
+```bash
+scripts/package.sh
+```
+
+They go in `dist/release/`. The version number is in [VERSION](VERSION).
 
 Only build:
 
