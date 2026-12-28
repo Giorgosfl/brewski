@@ -2,8 +2,10 @@
 # Builds Brewski, wraps it in an app bundle under dist/ and opens it.
 #   scripts/run.sh           optimised build, the way it should feel to use
 #   scripts/run.sh --debug   quicker to rebuild
+# For a finished app to give to someone, see scripts/package.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source scripts/bundle.sh
 
 configuration=release
 case "${1:-}" in
@@ -12,42 +14,16 @@ case "${1:-}" in
     *) echo "usage: scripts/run.sh [--debug]" >&2; exit 2 ;;
 esac
 
-swift build --configuration "$configuration" --product Brewski
-swift build --configuration "$configuration" --product BrewskiAsk
-products="$(swift build --configuration "$configuration" --show-bin-path)"
-
 app="$PWD/dist/Brewski.app"
-executable="$app/Contents/MacOS/Brewski"
+new="$PWD/dist/new/Brewski.app"
+make_bundle "$configuration" "$new"
+sign_bundle "$new"
 
 # Quit the copy opened from this folder, if any. Copies from other folders are left alone.
-pkill -f "^$executable" || true
-
+pkill -f "^$app/Contents/MacOS/Brewski" || true
 rm -rf "$app"
-mkdir -p "$app/Contents/MacOS"
-cp "$products/Brewski" "$executable"
-cp "$products/BrewskiAsk" "$app/Contents/MacOS/BrewskiAsk"
-cat > "$app/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleExecutable</key><string>Brewski</string>
-    <key>CFBundleIdentifier</key><string>io.github.giorgosfl.brewski</string>
-    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleName</key><string>Brewski</string>
-    <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>0.1</string>
-    <key>CFBundleVersion</key><string>1</string>
-    <key>LSMinimumSystemVersion</key><string>15.0</string>
-    <key>NSHighResolutionCapable</key><true/>
-    <key>NSPrincipalClass</key><string>NSApplication</string>
-</dict>
-</plist>
-PLIST
-# First the helper that passes on the password. "runtime" keeps other programs from getting into it.
-codesign --force --sign - --options runtime --identifier io.github.giorgosfl.brewski.ask "$app/Contents/MacOS/BrewskiAsk"
-codesign --force --sign - "$app"
+mv "$new" "$app"
+rmdir "${new%/*}"
 
 # -n: open this copy even if another folder's Brewski is running.
 settings=()
