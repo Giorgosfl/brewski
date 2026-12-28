@@ -88,7 +88,6 @@ struct SearchCapsule: View {
         .padding(.leading, 13)
         .padding(.trailing, 9)
         .frame(height: Look.Space.capsule)
-        .glass(corner: Look.Space.capsule / 2)
         .overlay {
             if isActive {
                 RoundedRectangle(cornerRadius: corner)
@@ -96,5 +95,7 @@ struct SearchCapsule: View {
                     .allowsHitTesting(false)
             }
         }
+        // After the ring: what lies over the glass of a group isn't drawn.
+        .glass(corner: Look.Space.capsule / 2)
     }
 }

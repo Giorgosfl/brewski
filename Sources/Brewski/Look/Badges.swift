@@ -74,7 +74,8 @@ struct CountBadge: View {
         .padding(.horizontal, 6)
         .frame(minWidth: 22, minHeight: 20)
         .background(isBad ? Look.badFill : Look.strongFill, in: .capsule)
-        .overlay { Capsule().strokeBorder(isBad ? .clear : Look.outline) }
+        // On a red header the red one would disappear.
+        .overlay { Capsule().strokeBorder(isBad ? .white.opacity(0.45) : Look.outline) }
         .accessibilityElement()
         .accessibilityLabel(label)
     }
