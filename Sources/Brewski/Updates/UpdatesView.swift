@@ -116,8 +116,9 @@ struct UpdatesView: View {
     // MARK: The list
 
     private func table(_ groups: Groups, _ installed: InstalledContents) -> some View {
-        CatalogTable(
-            sections: sections(groups, installed),
+        let sections = sections(groups, installed)
+        return CatalogTable(
+            sections: sections,
             lookAlikes: catalog.lookAlikes.union(installed.lookAlikes),
             installed: installed,
             purpose: .updates,
@@ -128,6 +129,7 @@ struct UpdatesView: View {
             open: list.open
         )
         .listInPage()
+        .chosenItem(list.chosen(in: sections))
     }
 
     private func sections(_ groups: Groups, _ installed: InstalledContents) -> [CatalogTable.Section] {

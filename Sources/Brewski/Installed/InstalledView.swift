@@ -60,8 +60,9 @@ struct InstalledView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
+            let sections = sections(of: contents)
             CatalogTable(
-                sections: sections(of: contents),
+                sections: sections,
                 lookAlikes: catalog.lookAlikes.union(contents.lookAlikes),
                 installed: contents,
                 purpose: .installed,
@@ -72,6 +73,7 @@ struct InstalledView: View {
                 open: list.open
             )
             .listInPage()
+            .chosenItem(list.chosen(in: sections))
         }
     }
 

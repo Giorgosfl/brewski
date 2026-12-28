@@ -101,17 +101,11 @@ struct RootView: View {
         HomebrewGate(homebrew: homebrew, changes: changes, isUsable: isUsable, inset: besideSidebar) {
             switch navigation.section {
             case .browse: BrowseView(catalog: catalog, changes: changes, navigation: navigation)
-            case .installed: InstalledView(changes: changes, catalog: catalog, list: list(.installed)).chosenItem(chosen(.installed))
-            case .updates: UpdatesView(changes: changes, catalog: catalog, list: list(.updates)).chosenItem(chosen(.updates))
+            case .installed: InstalledView(changes: changes, catalog: catalog, list: list(.installed))
+            case .updates: UpdatesView(changes: changes, catalog: catalog, list: list(.updates))
             case .health: HealthView(changes: changes, catalog: catalog, homebrew: homebrew, list: list(.health))
-                .chosenItem(chosen(.health))
             }
         }
-    }
-
-    /// What the menu bar can install, update or uninstall in a section.
-    private func chosen(_ section: AppSection) -> CatalogItem? {
-        selections[section].flatMap { changes.installed.item($0)?.item }
     }
 
     private func list(_ section: AppSection) -> SectionList {
@@ -126,4 +120,10 @@ struct SectionList {
     let selection: Binding<CatalogItem.ID?>
     let takesFocus: Bool
     let open: (CatalogItem.ID) -> Void
+
+    /// What the menu bar is about. Only a row that is in the list now: what was chosen is remembered longer.
+    func chosen(in sections: [CatalogTable.Section]) -> CatalogItem? {
+        guard let id = selection.wrappedValue else { return nil }
+        return sections.lazy.flatMap(\.items).first { $0.id == id }
+    }
 }

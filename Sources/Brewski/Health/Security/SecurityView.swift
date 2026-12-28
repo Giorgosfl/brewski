@@ -157,8 +157,9 @@ struct SecurityView: View {
     }
 
     private func table(_ report: SecurityReport, _ installed: InstalledContents) -> some View {
-        CatalogTable(
-            sections: sections(report, installed),
+        let sections = sections(report, installed)
+        return CatalogTable(
+            sections: sections,
             lookAlikes: catalog.lookAlikes.union(installed.lookAlikes),
             installed: installed,
             purpose: .notChecked,
@@ -169,6 +170,7 @@ struct SecurityView: View {
             open: list.open
         )
         .listInPage()
+        .chosenItem(list.chosen(in: sections))
     }
 
     private func sections(_ report: SecurityReport, _ installed: InstalledContents) -> [CatalogTable.Section] {
