@@ -42,6 +42,13 @@ private struct ItemDetails: View {
         VStack(alignment: .leading, spacing: 20) {
             header
             if installed != nil { SecurityBanner(id: item.id, security: changes.security) }
+            if let source = installed?.source, source.needsApproval {
+                SourceArea(source: source, approver: changes.approver)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.orange.opacity(0.12), in: .rect(cornerRadius: 10))
+                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.orange.opacity(0.4)) }
+            }
             InstallArea(item: item, changes: changes)
             if installed != nil { UpdateArea(item: item, showsToken: showsToken, changes: changes) }
             if installed != nil { UninstallArea(item: item, showsToken: showsToken, changes: changes) }
@@ -55,6 +62,9 @@ private struct ItemDetails: View {
                 DetailSection("Installed version") {
                     InstalledVersion(installed: installed, updater: changes.updater)
                 }
+            }
+            if let source = installed?.source, !source.needsApproval {
+                DetailSection("Source") { SourceArea(source: source, approver: changes.approver) }
             }
             if let version {
                 DetailSection(installed == nil ? "Version" : "Newest version in Homebrew") {

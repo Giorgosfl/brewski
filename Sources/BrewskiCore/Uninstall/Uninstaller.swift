@@ -12,10 +12,15 @@ public final class Uninstaller {
     @ObservationIgnored private let queue: BrewQueue
     @ObservationIgnored private let installed: InstalledStore
     @ObservationIgnored private let runner: @MainActor () -> BrewRunner?
+    @ObservationIgnored let openApps: OpenApps
     @ObservationIgnored private var asking: Task<Void, Never>?
 
     /// - Parameter runner: The Homebrew to use, or `nil` while there is none.
-    public init(queue: BrewQueue, installed: InstalledStore, runner: @escaping @MainActor () -> BrewRunner?) {
+    public init(
+        queue: BrewQueue, installed: InstalledStore, openApps: OpenApps = .none,
+        runner: @escaping @MainActor () -> BrewRunner?
+    ) {
+        self.openApps = openApps
         self.queue = queue
         self.installed = installed
         self.runner = runner
@@ -64,8 +69,10 @@ public final class Uninstaller {
     /// Only does something when there is a plan to say yes to. Pressing twice does it once.
     public func confirm() {
         guard let check, let plan = check.answer?.plan else { return }
-        cancel()
         let item = check.item
+        let uses = plan.appUses(of: item.item.displayName)
+        guard !openApps.mustQuitFirst(uses) else { return }
+        cancel()
         // Something may have changed while the question was open.
         guard state(of: item.id) == .available else { return }
         guard installed.item(item.id)?.versions == item.versions else {
@@ -74,13 +81,19 @@ public final class Uninstaller {
         }
         let name = item.item.displayName
         let deletesData = check.deletesData && plan.canDeleteData
+        let command = BrewCommand.uninstall(item.id, deletingData: deletesData, dryRun: false)
+        let turn = Turn()
         queue.add(
             deletesData ? "Uninstall \(name) and its data" : "Uninstall \(name)",
-            .uninstall(item.id, deletingData: deletesData, dryRun: false),
+            command,
             for: item.id,
-            using: check.runner
+            using: check.runner,
+            retry: BrewJob.Retry(
+                isPossible: { [weak self] in self?.state(of: item.id) == .available },
+                start: { [weak self] in self?.ask(about: item.id) })
         ) { [self] result in
             await installed.catchUp()
+            if turn.isStillOpen { return JobReport(stillOpen: name) }
             // After a failed read the list is still the old one, which proves nothing.
             let contents = installed.problem == nil ? installed.contents : nil
             let versionsLeft = contents.map { $0.item(item.id)?.versions }
@@ -95,7 +108,16 @@ public final class Uninstaller {
                 deletingData: deletesData,
                 hasExtrasLeft: !plan.extras.isEmpty && !extrasFollow
             )
+        } decide: { [openApps] in
+            // It may have been opened again while this waited.
+            turn.isStillOpen = openApps.mustQuitFirst(uses)
+            return turn.isStillOpen ? nil : command
         }
+    }
+
+    /// What was found out when it was the job's turn.
+    private final class Turn {
+        var isStillOpen = false
     }
 
     /// As a job of its own, by name. So nothing goes that wasn't in the question, whatever changed
@@ -136,6 +158,7 @@ public final class Uninstaller {
             async let record = check.item.id.kind == .app ? AppRecord.read(for: check.item, using: check.runner) : nil
             let answer = await UninstallAnswer(reading, for: check.item, record: record, installed: installed.contents)
             guard !Task.isCancelled, self.check?.id == check.id else { return }
+            openApps.look()
             self.check?.answer = answer
             // The list must be out of date, or there would have been no button.
             if case .failed(_, let words) = answer, BrewProblem(in: words) == .notInstalled { installed.startRefresh() }

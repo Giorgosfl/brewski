@@ -5,11 +5,14 @@ extension View {
     /// Shows the question whether to uninstall something, whenever `uninstaller` has one.
     /// - Parameter lookAlikes: Items that share their name with another. Those get Homebrew's own
     ///   name too, so nobody says yes to the wrong one.
-    func uninstallQuestion(_ uninstaller: Uninstaller, lookAlikes: Set<CatalogItem.ID>) -> some View {
-        sheet(item: Binding(get: { uninstaller.check }, set: { if $0 == nil { uninstaller.cancel() } })) { check in
+    func uninstallQuestion(_ changes: Changes, lookAlikes: Set<CatalogItem.ID>) -> some View {
+        let uninstaller = changes.uninstaller
+        return sheet(item: Binding(get: { uninstaller.check }, set: { if $0 == nil { uninstaller.cancel() } })) { check in
             UninstallSheet(
                 check: check,
                 uninstaller: uninstaller,
+                openApps: changes.openApps,
+                approver: changes.approver,
                 // From an unofficial source: the full name says which.
                 showsToken: lookAlikes.contains(check.item.id) || check.item.id.token.contains("/")
             )
@@ -20,9 +23,9 @@ extension View {
 private struct UninstallSheet: View {
     let check: UninstallCheck
     let uninstaller: Uninstaller
+    let openApps: OpenApps
+    let approver: SourceApprover
     let showsToken: Bool
-
-    @ViewState private var openApps = Set.openApps
 
     private var item: CatalogItem { check.item.item }
 
@@ -30,7 +33,6 @@ private struct UninstallSheet: View {
         ConfirmationSheet(title: title, action: action, cancel: uninstaller.cancel) {
             VStack(alignment: .leading, spacing: 12) { content }
         }
-        .keepsUp(withOpenApps: $openApps)
         .onChange(of: check.answer == nil) { _, isLooking in
             if !isLooking { AccessibilityNotification.Announcement(announcement).post() }
         }
@@ -47,7 +49,10 @@ private struct UninstallSheet: View {
     private var action: ConfirmationAction {
         switch check.answer {
         case nil: .confirmRemoval("Uninstall", nil)
-        case .plan: .confirmRemoval(check.deletesData ? "Uninstall and Delete Data" : "Uninstall", uninstaller.confirm)
+        case .plan(let plan, _, _):
+            .confirmRemoval(
+                check.deletesData ? "Uninstall and Delete Data" : "Uninstall",
+                openApps.notice(for: plan.appUses(of: item.displayName))?.mustQuitFirst == true ? nil : { uninstaller.confirm() })
         case .needed, .unclear, .failed: .tryAgain(uninstaller.tryAgain)
         }
     }
@@ -59,15 +64,10 @@ private struct UninstallSheet: View {
                 ProgressView().controlSize(.small)
                 Text("Finding out what goes…")
             }
+            SlowNote(advice: "You can wait, or cancel.")
         case .plan(let plan, let words, let warnings):
             facts(version: plan.version)
-            if isOpen(plan) {
-                Label(
-                    "\(item.displayName) is open. Save what you are doing and close it first.",
-                    systemImage: "exclamationmark.triangle"
-                )
-                .fixedSize(horizontal: false, vertical: true)
-            }
+            OpenAppsWarning(uses: plan.appUses(of: item.displayName), openApps: openApps)
             ForEach(plan.consequences(for: item.displayName, deletingData: check.deletesData), id: \.self) { paragraph($0) }
             let sections = sections(of: plan)
             if !sections.isEmpty {
@@ -96,13 +96,10 @@ private struct UninstallSheet: View {
         case .failed(let report, let words):
             paragraph(report.message)
             if let advice = report.advice { paragraph(advice) }
+            RemedyButton(remedy: report.remedy, approver: approver, close: uninstaller.cancel)
             nothingChanged
             WordsOnDemand(words: words)
         }
-    }
-
-    private func isOpen(_ plan: UninstallPlan) -> Bool {
-        plan.record?.appNames.contains(where: openApps.contains) == true
     }
 
     private func facts(version: String?) -> some View {
@@ -154,7 +151,8 @@ private struct UninstallSheet: View {
     private var announcement: String {
         switch check.answer {
         case .plan(let plan, _, _):
-            ([title] + plan.consequences(for: item.displayName, deletingData: check.deletesData)).joined(separator: " ")
+            ([title] + (openApps.notice(for: plan.appUses(of: item.displayName))?.texts ?? [])
+                + plan.consequences(for: item.displayName, deletingData: check.deletesData)).joined(separator: " ")
         case .needed(let parts, _): "\(title) by \(parts.map(\.displayName).joined(separator: ", "))."
         case .failed(let report, _): report.message
         case .unclear, nil: title

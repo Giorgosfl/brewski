@@ -29,6 +29,7 @@ extension JobReport {
         }
 
         var advice: String?
+        var remedy: Remedy?
         var sentences: [String]
         switch result.outcome {
         case .succeeded:
@@ -53,6 +54,7 @@ extension JobReport {
                 sentences = [reason, isHere]
             }
             advice = problem?.advice
+            remedy = problem?.remedy
         case .cancelled:
             sentences = if isDone {
                 [isHere, "It was already done when it was stopped."]
@@ -76,7 +78,7 @@ extension JobReport {
         if hasExtrasLeft, isDone {
             sentences.append("Its extras are still here.")
         }
-        self.init(sentences.joined(separator: " "), advice: advice)
+        self.init(sentences.joined(separator: " "), advice: advice, remedy: remedy)
     }
 
     /// What became of removing the extras of something that is gone.

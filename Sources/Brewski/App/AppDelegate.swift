@@ -5,10 +5,11 @@ import BrewskiCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let homebrew = HomebrewModel(locator: .forApp)
     let catalog = CatalogStore(provider: HomebrewCatalog())
-    let queue = BrewQueue(passwords: .forBrewski)
+    let queue = BrewQueue(passwords: .forBrewski, quietLimit: Patience.forJobs ?? BrewQueue.usualQuietLimit)
+    private let openApps = OpenApps.onThisMac()
     private var passwordBox: PasswordBox?
     /// Made here and not in the window, because jobs go on when the window is closed.
-    private(set) lazy var installed = InstalledStore(queue: queue) { [homebrew] in homebrew.runner }
+    private(set) lazy var installed = InstalledStore(queue: queue, patience: Patience.forJobs ?? .seconds(60)) { [homebrew] in homebrew.runner }
     private(set) lazy var updates = UpdateStore(queue: queue, installed: installed) { [homebrew] in homebrew.runner }
     private(set) lazy var changes = Changes(
         queue: queue,
@@ -19,18 +20,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             runner: { [homebrew] in homebrew.runner },
             lookUp: { [catalog] in catalog.item($0) }
         ),
-        uninstaller: Uninstaller(queue: queue, installed: installed) { [homebrew] in homebrew.runner },
+        uninstaller: Uninstaller(queue: queue, installed: installed, openApps: openApps) { [homebrew] in homebrew.runner },
         updates: updates,
         updater: Updater(
             queue: queue,
             installed: installed,
             updates: updates,
+            openApps: openApps,
             runner: { [homebrew] in homebrew.runner },
             lookUp: { [catalog] in catalog.item($0) }
         ),
         security: SecurityStore(queue: queue, installed: installed, updates: updates) { [homebrew] in homebrew.runner },
         phasingOut: PhasingOutStore(installed: installed) { [catalog] in catalog.contents },
-        cleaner: Cleaner(queue: queue, installed: installed) { [homebrew] in homebrew.runner }
+        cleaner: Cleaner(queue: queue, installed: installed) { [homebrew] in homebrew.runner },
+        approver: SourceApprover(queue: queue, installed: installed) { [homebrew] in homebrew.runner },
+        openApps: openApps
     )
 
     private var isClosing = false
@@ -38,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         passwordBox = PasswordBox(queue: queue)
+        openApps.keepUp()
         // `kill` ends an app without asking it anything. Tidy up then too. Nobody may be there to
         // answer a question, so don't ask one.
         signal(SIGTERM, SIG_IGN)

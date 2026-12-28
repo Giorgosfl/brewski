@@ -6,6 +6,8 @@ enum ConfirmationAction {
     case confirm(String, (() -> Void)?)
     /// The same for something that can't be undone. The Return key doesn't say yes to that.
     case confirmRemoval(String, (() -> Void)?)
+    /// The same for something that nobody should say yes to without reading it.
+    case confirmDeliberately(String, (() -> Void)?)
     /// There is nothing to say yes to, but trying again may help.
     case tryAgain(() -> Void)
     /// There is only something to read.
@@ -40,6 +42,11 @@ struct ConfirmationSheet<Content: View>: View {
                     Button("Cancel", role: .cancel, action: cancel)
                         .keyboardShortcut(.cancelAction)
                     Button(title, role: .destructive) { confirm?() }
+                        .disabled(confirm == nil)
+                case .confirmDeliberately(let title, let confirm):
+                    Button("Cancel", role: .cancel, action: cancel)
+                        .keyboardShortcut(.cancelAction)
+                    Button(title) { confirm?() }
                         .disabled(confirm == nil)
                 case .tryAgain(let tryAgain):
                     Button("Try Again", action: tryAgain)

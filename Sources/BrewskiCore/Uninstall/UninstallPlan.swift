@@ -21,6 +21,12 @@ public struct UninstallPlan: Hashable, Sendable {
 
     public var record: AppRecord? { if case .app(let record) = contents { record } else { nil } }
 
+    /// To look whether it is open.
+    /// - Parameter name: Of the item.
+    public func appUses(of name: String) -> [AppUse] {
+        record.map { [$0.use(of: name, isUpdate: false)] } ?? []
+    }
+
     /// Whether there is anything to choose about settings and data.
     public var canDeleteData: Bool { record?.dataSteps.isEmpty == false }
 
@@ -61,10 +67,16 @@ public enum UninstallAnswer: Sendable {
             case .neededBy(let names)?:
                 self = .needed(by: names.map { ChangePart(needing: $0, in: installed) }, words)
             case let problem?:
-                self = .failed(JobReport(problem.explanation, advice: problem.advice), words)
+                self = .failed(JobReport(problem), words)
             case nil:
                 self = .failed(JobReport(words.quote), words)
             }
+            return
+        }
+        // Homebrew doesn't refuse because of these: it can't load them, so it doesn't know.
+        if let unseen = installed?.unseenDependents(of: item.id), !unseen.isEmpty {
+            self = .needed(
+                by: unseen.map { ChangePart(name: $0.id.token, kind: $0.id.kind, item: $0.item, version: $0.version) }, words)
             return
         }
         guard !reading.isCutShort, let dryRun = UninstallDryRun(answer),
@@ -91,7 +103,11 @@ extension UninstallPlan {
         stayingVersions = item.id.kind == .app ? [] : item.versions.filter { $0 != version }
         contents = item.id.kind == .commandLineTool ? .tool : record.map(Contents.app) ?? .unknownApp
 
-        let found = dryRun.unused.map { ($0, installed?.item(named: $0, kind: .commandLineTool)) }
+        let unused = dryRun.unused.filter {
+            // The item itself goes, so what only that needs may go too.
+            installed?.unseenDependents(of: .init(kind: .commandLineTool, token: $0)).allSatisfy { $0.id == item.id } != false
+        }
+        let found = unused.map { ($0, installed?.item(named: $0, kind: .commandLineTool)) }
         extras = found.map { name, extra in
             ChangePart(name: name, kind: .commandLineTool, item: extra?.item, version: extra?.version)
         }

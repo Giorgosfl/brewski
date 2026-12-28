@@ -15,18 +15,27 @@ public struct AppRecord: Hashable, Sendable {
     public let dataSteps: [RemovalStep]
     /// `false` if this is about the newest version and not about the one that is installed.
     public let isExact: Bool
-    /// Homebrew closes it before it does anything, also for an update. After that it opens it again.
-    let isQuitFirst: Bool
+    /// The identifiers of the apps that Homebrew asks to quit first, also for an update.
+    let askedToQuit: [String]
+    /// Those that it ends by force when uninstalling, and those for which it does so for an update too.
+    let endedByForce: [String]
+    let endedByForceForUpdate: [String]
 
     public struct Part: Hashable, Sendable {
         /// Homebrew's word for what it is, for example `app`, `binary` or `font`.
         public let type: String
         /// The name of the file or folder.
         public let name: String
+        /// Where it is, if that is known.
+        let path: String?
     }
 
-    /// The names of the apps on disk, such as `Keka.app`.
-    public var appNames: [String] { parts.filter { $0.type == "app" }.map(\.name) }
+    /// The apps in it, to look whether they are open.
+    func use(of displayName: String, isUpdate: Bool) -> AppUse {
+        AppUse(
+            displayName: displayName, paths: parts.filter { ["app", "suite"].contains($0.type) }.compactMap(\.path),
+            askedIDs: askedToQuit, forcedIDs: isUpdate ? endedByForceForUpdate : endedByForce, isUpdate: isUpdate)
+    }
 }
 
 /// One thing Homebrew does to get rid of an app or its data.
@@ -61,7 +70,7 @@ extension AppRecord {
         let folder = runner.executable.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Caskroom")
         for name in [item.shortName] + item.oldNames {
             if let artifacts = writtenDown(in: folder.appending(path: name), name: name) {
-                return AppRecord(artifacts, isExact: true)
+                return AppRecord(artifacts, isExact: true, appFolder: appFolder(in: folder.appending(path: name)))
             }
         }
         let reading = await runner.read(BrewCommand(
@@ -71,6 +80,20 @@ extension AppRecord {
               let artifacts = answer["casks"]?.list?.first?["artifacts"]?.list
         else { return nil }
         return AppRecord(artifacts, isExact: false)
+    }
+
+    /// Where the apps of these items are, going by what Homebrew wrote down. Asks Homebrew nothing.
+    @concurrent static func places(of items: [InstalledItem], using runner: BrewRunner) async -> [String: String] {
+        let folder = runner.executable.deletingLastPathComponent().deletingLastPathComponent().appending(path: "Caskroom")
+        var places: [String: String] = [:]
+        for item in items {
+            let place = folder.appending(path: item.shortName)
+            guard let artifacts = writtenDown(in: place, name: item.shortName) else { continue }
+            for part in AppRecord(artifacts, isExact: true, appFolder: appFolder(in: place)).parts {
+                if let path = part.path { places[path] = item.item.displayName }
+            }
+        }
+        return places
     }
 
     /// Looks in the same places as Homebrew and in the same order: first in the newest description
@@ -88,6 +111,12 @@ extension AppRecord {
         return artifacts?.isEmpty == false ? artifacts : nil
     }
 
+    /// Where Homebrew puts apps. That can be changed, and it writes down how it was for each of them.
+    private static func appFolder(in folder: URL) -> String {
+        let settings = contents(of: folder.appending(path: ".metadata/config.json"))
+        return ["explicit", "env", "default"].lazy.compactMap { settings?[$0]?["appdir"]?.text }.first ?? "/Applications"
+    }
+
     private static func subfolders(of folder: URL) -> [URL] {
         let found = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey])
         return (found ?? []).filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
@@ -102,7 +131,8 @@ extension AppRecord {
 
 extension AppRecord {
     /// - Parameter artifacts: Homebrew's list, with an object for each thing the app consists of.
-    init(_ artifacts: [JSONValue], isExact: Bool) {
+    /// - Parameter appFolder: Where the apps are for which Homebrew didn't write that down.
+    init(_ artifacts: [JSONValue], isExact: Bool, appFolder: String = "/Applications") {
         var parts: [Part] = []
         var steps: [RemovalStep] = []
         var dataSteps: [RemovalStep] = []
@@ -126,7 +156,11 @@ extension AppRecord {
                         continue
                     }
                     let target = words.lazy.compactMap { $0["target"]?.text }.first ?? source
-                    parts.append(Part(type: type, name: target.split(separator: "/").last.map(String.init) ?? target))
+                    let name = target.split(separator: "/").last.map(String.init) ?? target
+                    let place = [artifact["target"]?.text, target].lazy.compactMap(\.self)
+                        .map { ($0 as NSString).expandingTildeInPath }.first { $0.hasPrefix("/") }
+                    parts.append(Part(
+                        type: type, name: name, path: place ?? (["app", "suite"].contains(type) ? "\(appFolder)/\(name)" : nil)))
                 }
             }
         }
@@ -134,10 +168,16 @@ extension AppRecord {
         self.steps = steps
         self.dataSteps = dataSteps
         self.isExact = isExact
-        isQuitFirst = artifacts.contains { artifact in
-            guard let value = artifact["uninstall"] else { return false }
-            return (value.list ?? [value]).contains { $0["quit"] != nil }
-        }
+        let directives = artifacts.compactMap { $0["uninstall"] }.flatMap { $0.list ?? [$0] }
+        askedToQuit = directives.flatMap { $0["quit"]?.texts ?? [] }
+        endedByForce = directives.flatMap(Self.endedByForce)
+        endedByForceForUpdate = directives.filter { $0["on_upgrade"]?.texts.contains("signal") == true }
+            .flatMap(Self.endedByForce)
+    }
+
+    /// Pairs of a signal and an app. Homebrew sends it when the app didn't quit in time.
+    private static func endedByForce(_ directive: JSONValue) -> [String] {
+        (directive["signal"]?.texts ?? []).enumerated().filter { $0.offset % 2 == 1 }.map(\.element)
     }
 
     /// Reads what is in `uninstall` or `zap`: a list with objects such as `{"trash": ["~/a", "~/b"]}`.

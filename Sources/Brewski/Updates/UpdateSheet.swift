@@ -5,9 +5,10 @@ extension View {
     /// Shows the question whether to update something, whenever `updater` has one.
     /// - Parameter lookAlikes: Items that share their name with another. Those get Homebrew's own
     ///   name too, so nobody says yes to the wrong one.
-    func updateQuestion(_ updater: Updater, _ updates: UpdateStore, lookAlikes: Set<CatalogItem.ID>) -> some View {
-        sheet(item: Binding(get: { updater.check }, set: { if $0 == nil { updater.cancel() } })) { check in
-            UpdateSheet(check: check, updater: updater, updates: updates, lookAlikes: lookAlikes)
+    func updateQuestion(_ changes: Changes, lookAlikes: Set<CatalogItem.ID>) -> some View {
+        let updater = changes.updater
+        return sheet(item: Binding(get: { updater.check }, set: { if $0 == nil { updater.cancel() } })) { check in
+            UpdateSheet(check: check, updater: updater, changes: changes, lookAlikes: lookAlikes)
         }
     }
 }
@@ -15,10 +16,10 @@ extension View {
 private struct UpdateSheet: View {
     let check: UpdateCheck
     let updater: Updater
-    let updates: UpdateStore
+    let changes: Changes
     let lookAlikes: Set<CatalogItem.ID>
 
-    @ViewState private var openApps = Set.openApps
+    private var openApps: OpenApps { changes.openApps }
 
     /// `nil` when it is about all of them.
     private var single: OutdatedItem? { check.isAll ? nil : check.items.first }
@@ -28,7 +29,6 @@ private struct UpdateSheet: View {
         ConfirmationSheet(title: title, action: action, cancel: updater.cancel) {
             VStack(alignment: .leading, spacing: 12) { content }
         }
-        .keepsUp(withOpenApps: $openApps)
         .onChange(of: check.answer == nil) { _, isLooking in
             if !isLooking { AccessibilityNotification.Announcement(announcement).post() }
         }
@@ -55,7 +55,10 @@ private struct UpdateSheet: View {
     private var action: ConfirmationAction {
         switch check.answer {
         case nil: .confirm(check.isAll ? "Update All" : "Update", nil)
-        case .plan: .confirm(check.isAll ? "Update All" : "Update", updater.confirm)
+        case .plan(let plan, _, _):
+            .confirm(
+                check.isAll ? "Update All" : "Update",
+                openApps.notice(for: plan.appUses)?.mustQuitFirst == true ? nil : { updater.confirm() })
         case .nothingToUpdate, .unclear, .failed: .tryAgain(updater.tryAgain)
         }
     }
@@ -67,12 +70,11 @@ private struct UpdateSheet: View {
                 ProgressView().controlSize(.small)
                 Text(lookingText)
             }
+            // Begins again with every item that is done, so many of them don't count as slow.
+            SlowNote(advice: "You can wait, or cancel.").id(check.checkedCount)
         case .plan(let plan, let words, let warnings):
             if let single { facts(single, download: plan.downloadSize) }
-            ForEach(plan.warnings(openApps: openApps), id: \.self) { warning in
-                Label(warning, systemImage: "exclamationmark.triangle")
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            OpenAppsWarning(uses: plan.appUses, openApps: openApps)
             ForEach(plan.consequences(for: name), id: \.self) { paragraph($0) }
             let sections = sections(of: plan)
             if !sections.isEmpty { PartList(sections: sections) }
@@ -92,13 +94,16 @@ private struct UpdateSheet: View {
         case .failed(let report, let words):
             paragraph(report.message)
             if let advice = report.advice { paragraph(advice) }
+            RemedyButton(remedy: report.remedy, approver: changes.approver, close: updater.cancel) { [updater, check] in
+                if check.isAll { updater.askAboutAll() } else { check.items.first.map { updater.ask(about: $0.id) } }
+            }
             nothingChanged
             WordsOnDemand(words: words)
         }
     }
 
     private var lookingText: String {
-        if updates.isChecking { return "Waiting until the check for updates is done…" }
+        if changes.updates.isChecking { return "Waiting until the check for updates is done…" }
         if let done = check.checkedCount { return "Looking at them one by one: \(done) of \(check.items.count) done…" }
         return "Finding out what changes…"
     }
@@ -144,7 +149,7 @@ private struct UpdateSheet: View {
     private var announcement: String {
         switch check.answer {
         case .plan(let plan, _, _):
-            ([title] + plan.warnings(openApps: openApps) + plan.consequences(for: name)).joined(separator: " ")
+            ([title] + (openApps.notice(for: plan.appUses)?.texts ?? []) + plan.consequences(for: name)).joined(separator: " ")
         case .failed(let report, _): report.message
         case .nothingToUpdate, .unclear, nil: title
         }

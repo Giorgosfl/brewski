@@ -37,6 +37,20 @@ public struct InstalledContents: Hashable, Sendable {
         lookAlikes = CatalogItem.lookAlikes(in: items.map(\.item))
     }
 
+    /// Things that Homebrew leaves alone until their source is approved, by name.
+    public var unapproved: [InstalledItem] { items.filter { $0.source?.needsApproval == true } }
+
+    /// Installed things that need this tool although Homebrew can't see that, because it can't load them.
+    /// It would call the tool unneeded, and doesn't refuse to uninstall it.
+    func unseenDependents(of id: CatalogItem.ID) -> [InstalledItem] {
+        guard let tool = item(id) ?? item(named: id.token, kind: id.kind) else { return [] }
+        return items.filter { other in
+            other.knowledge == .nothing && other.needs.contains { need in
+                item(named: need.token, kind: need.kind)?.id == tool.id
+            }
+        }
+    }
+
     public var isEmpty: Bool { items.isEmpty }
 
     public func item(_ id: CatalogItem.ID) -> InstalledItem? {

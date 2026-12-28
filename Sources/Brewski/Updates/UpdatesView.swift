@@ -42,7 +42,7 @@ struct UpdatesView: View {
             VStack(spacing: 0) {
                 header
                 Divider()
-                let sections = sections(items)
+                let sections = sections(items, installed)
                 if sections.isEmpty {
                     nothingToUpdate.frame(maxHeight: .infinity)
                 } else {
@@ -155,14 +155,20 @@ struct UpdatesView: View {
 
     // MARK: The list
 
-    private func sections(_ items: [OutdatedItem]) -> [CatalogTable.Section] {
+    private func sections(_ items: [OutdatedItem], _ installed: InstalledContents) -> [CatalogTable.Section] {
         let failures = updater.failures
         let failed = Set(failures.map(\.id))
         let here = items.filter { !failed.contains($0.id) }
+        // Just after an approval was withdrawn, something can still be in both.
+        let unapproved = installed.unapproved.filter { item in
+            !failed.contains(item.id) && updater.result(of: item.id) == nil && !items.contains { $0.id == item.id }
+        }
         return [
             CatalogTable.Section(title: "Didn't work", items: failures.map(\.item)),
             CatalogTable.Section(title: "Updates", items: here.filter { !$0.isHeld }.map(\.item)),
             CatalogTable.Section(title: "Held at their version", items: here.filter(\.isHeld).map(\.item)),
+            // Homebrew says nothing about these, which would look as if they are up to date.
+            CatalogTable.Section(title: "Not checked: source isn't approved", items: unapproved.map(\.item)),
             CatalogTable.Section(
                 title: "Just updated",
                 // Something even newer has turned up since: then it is in the list above.

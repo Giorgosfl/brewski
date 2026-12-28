@@ -4,11 +4,13 @@ extension JobReport {
     ///   - isInstalled: Whether it is there now, looked up afterwards. `nil` if that didn't work:
     ///     then nothing is claimed about it.
     ///   - newExtras: Extras from the plan that are there now.
+    ///   - takingOver: The app was there already, and Homebrew was to look after it from then on.
     init(
         installing name: String,
         _ result: BrewResult,
         isInstalled: Bool?,
-        newExtras: [String] = []
+        newExtras: [String] = [],
+        takingOver: Bool = false
     ) {
         let isHere = switch isInstalled {
         case true?: "\(name) is installed."
@@ -16,11 +18,14 @@ extension JobReport {
         case nil: "Brewski couldn't check whether \(name) is installed."
         }
         var advice: String?
+        var remedy: Remedy?
         var sentences: [String]
         switch result.outcome {
         case .succeeded:
             guard isInstalled == false else {
-                self.init("\(name) is installed.")
+                self.init(takingOver
+                    ? "Homebrew looks after \(name) from now on. The app and its settings are still the same."
+                    : "\(name) is installed.")
                 return
             }
             sentences = ["Homebrew says it is done, but \(name) isn't among what is installed. The details show what it did."]
@@ -31,8 +36,12 @@ extension JobReport {
             if isInstalled == true {
                 sentences = [isHere, "But not everything went well.", reason]
             } else {
-                sentences = [reason, isHere]
+                sentences = [reason, takingOver ? "Homebrew doesn't look after \(name)." : isHere]
                 advice = problem?.advice
+                remedy = problem?.remedy
+                if case .alreadyThere(let path)? = problem, path.hasSuffix(".app") {
+                    advice = "Try again: Brewski then asks whether Homebrew should take over the app that is there."
+                }
             }
         case .cancelled:
             sentences = if isInstalled == true {
@@ -52,7 +61,7 @@ extension JobReport {
         if isInstalled != true, !newExtras.isEmpty {
             sentences.append(Self.staying(newExtras))
         }
-        self.init(sentences.joined(separator: " "), advice: advice)
+        self.init(sentences.joined(separator: " "), advice: advice, remedy: remedy)
     }
 
     private static func staying(_ names: [String]) -> String {

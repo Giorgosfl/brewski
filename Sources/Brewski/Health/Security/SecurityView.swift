@@ -30,6 +30,7 @@ struct SecurityView: View {
             VStack(spacing: 14) {
                 ProgressView()
                 progressText
+                SlowNote(advice: "You can wait, or stop it.")
                 stopButton
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

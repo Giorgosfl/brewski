@@ -75,7 +75,7 @@ import Testing
         uninstaller.ask(about: app)
         #expect(uninstaller.check?.answer == nil)
         try await eventually { uninstaller.check?.answer != nil }
-        #expect(uninstaller.check?.answer?.plan?.record?.appNames == ["Sample Zip.app"])
+        #expect(uninstaller.check?.answer?.plan?.record?.names == ["Sample Zip.app"])
         // Until now nothing has happened.
         #expect(queue.jobs.isEmpty)
         #expect(try uninstalls.isEmpty)

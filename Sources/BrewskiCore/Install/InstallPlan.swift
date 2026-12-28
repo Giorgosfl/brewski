@@ -14,6 +14,9 @@ public struct InstallPlan: Hashable, Sendable {
     public let builtFromSource: [String]
     /// The dry run doesn't mention it, so it is looked up separately. See `Installer`.
     public internal(set) var password = PasswordNeed.notKnown
+    /// Apps that are there already without Homebrew, of the item itself or of an extra. Confirming a plan
+    /// with these means that Homebrew takes them over. Looked up separately too.
+    public internal(set) var existing: [ExistingApp] = []
 }
 
 /// What came of asking Homebrew beforehand.
@@ -54,7 +57,7 @@ public enum InstallAnswer: Sendable {
             self = .failed(JobReport("Homebrew couldn't be started: \(message)."), words)
             return
         case .failed, .cancelled:
-            let report = BrewProblem(in: words).map { JobReport($0.explanation, advice: $0.advice) }
+            let report = BrewProblem(in: words).map(JobReport.init)
                 ?? JobReport(words.quote)
             self = .failed(report, words)
             return

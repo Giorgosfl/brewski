@@ -129,7 +129,7 @@ struct CatalogRow: View {
 
     private var summary: String {
         switch purpose {
-        case .browse, .installed, .updates: failure?.report.message ?? item.summary ?? "No description"
+        case .browse, .installed, .updates: failure?.report.message ?? sourceNote ?? item.summary ?? "No description"
         case .securityProblems: securityProblem?.rowSummary ?? ""
         case .notChecked: changes.security.report?.reason(of: item.id)?.title ?? ""
         case .phasingOut:
@@ -137,11 +137,16 @@ struct CatalogRow: View {
         }
     }
 
+    private var sourceNote: String? {
+        installed?.source?.needsApproval == true ? "Its source isn't approved" : nil
+    }
+
     private var version: String? {
         switch purpose {
         case .browse: item.friendlyVersion
         case .installed, .securityProblems, .notChecked, .phasingOut: installed.map(\.friendlyVersion) ?? item.friendlyVersion
         case .updates: changes.updates.item(item.id)?.versionText ?? changes.updater.result(of: item.id)?.versionText
+            ?? installed?.friendlyVersion
         }
     }
 

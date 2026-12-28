@@ -15,15 +15,25 @@ struct InstalledReader: Sendable {
             throw InstalledProblem(details: nil)
         }
         let folder = runner.executable.deletingLastPathComponent().deletingLastPathComponent().path
-        let items = decoded.map { $0.fillingIn(homebrewFolder: folder) }
+        let items = decoded.map { $0.with(item: $0.item.fillingIn(homebrewFolder: folder)) }
+            .map { Receipt.addSource(to: $0, homebrewFolder: folder) }
 
         // `info` silently leaves out what Homebrew can't load any more, for example because its
-        // source is gone. `list` looks at the folders and still has it.
+        // source is gone or isn't approved. `list` looks at the folders and still has it.
         let known = InstalledContents(items)
         let others = await Self.lines(toolList).map { Self.item(.commandLineTool, name: $0[0], versions: Array($0[1...])) }
             + Self.lines(appList).map { Self.item(.app, name: $0[0], versions: []) }
         let missing = others.filter { known.item(named: $0.item.token, kind: $0.item.kind) == nil }
-        return missing.isEmpty ? known : InstalledContents(items + missing)
+        let all = items + missing.map { Receipt.complete($0, homebrewFolder: folder) }
+
+        // For the few that come from an unofficial source, whether that is approved.
+        let sources = all.map { UnofficialItem($0.id) }
+        let approvals = await Approvals.read(for: sources.compactMap(\.self), using: runner)
+        guard !approvals.isEmpty else { return missing.isEmpty ? known : InstalledContents(all) }
+        return InstalledContents(zip(all, sources).map { item, source in
+            guard let source, let approval = approvals[source] else { return item }
+            return item.with(source: ItemSource(item: source, approval: approval))
+        })
     }
 
     private func ask(_ arguments: String...) async -> BrewReading {
@@ -66,21 +76,5 @@ public struct InstalledProblem: Error, Hashable, Sendable {
         } else {
             details = reading.messages.lines.last { !$0.allSatisfy(\.isWhitespace) }
         }
-    }
-}
-
-extension InstalledItem {
-    fileprivate func fillingIn(homebrewFolder: String) -> InstalledItem {
-        InstalledItem(
-            item: item.fillingIn(homebrewFolder: homebrewFolder),
-            version: version,
-            versions: versions,
-            isHeld: isHeld,
-            isExtra: isExtra,
-            updatesItself: updatesItself,
-            needs: needs,
-            knowledge: knowledge,
-            oldNames: oldNames
-        )
     }
 }

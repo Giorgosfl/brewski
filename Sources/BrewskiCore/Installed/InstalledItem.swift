@@ -20,6 +20,8 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
     /// was installed, also what it only needs because something else it needs does.
     public let needs: [CatalogItem.ID]
     public let knowledge: Knowledge
+    /// Only for something from an unofficial source.
+    public let source: ItemSource?
     /// Names it had before.
     let oldNames: [String]
 
@@ -45,6 +47,7 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
         updatesItself: Bool = false,
         needs: [CatalogItem.ID]? = nil,
         knowledge: Knowledge = .list,
+        source: ItemSource? = nil,
         oldNames: [String] = []
     ) {
         self.item = item
@@ -55,7 +58,26 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
         self.updatesItself = updatesItself
         self.needs = needs ?? item.dependencies
         self.knowledge = knowledge
+        self.source = source
         self.oldNames = oldNames
+    }
+
+    /// The same with something changed. Homebrew's answers don't have everything in one place.
+    func with(
+        item: CatalogItem? = nil, isExtra: Bool? = nil, needs: [CatalogItem.ID]? = nil, source: ItemSource? = nil
+    ) -> InstalledItem {
+        InstalledItem(
+            item: item ?? self.item,
+            version: version,
+            versions: versions,
+            isHeld: isHeld,
+            isExtra: isExtra ?? self.isExtra,
+            updatesItself: updatesItself,
+            needs: needs ?? self.needs,
+            knowledge: knowledge,
+            source: source ?? self.source,
+            oldNames: oldNames
+        )
     }
 
     /// The token without the source in front.

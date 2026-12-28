@@ -24,6 +24,7 @@ public final class Updater {
     @ObservationIgnored private let updates: UpdateStore
     @ObservationIgnored private let runner: @MainActor () -> BrewRunner?
     @ObservationIgnored private let lookUp: @MainActor (CatalogItem.ID) -> CatalogItem?
+    @ObservationIgnored private let openApps: OpenApps
     @ObservationIgnored private var asking: Task<Void, Never>?
 
     /// - Parameters:
@@ -33,6 +34,7 @@ public final class Updater {
         queue: BrewQueue,
         installed: InstalledStore,
         updates: UpdateStore,
+        openApps: OpenApps = .none,
         runner: @escaping @MainActor () -> BrewRunner?,
         lookUp: @escaping @MainActor (CatalogItem.ID) -> CatalogItem?
     ) {
@@ -41,6 +43,7 @@ public final class Updater {
         self.updates = updates
         self.runner = runner
         self.lookUp = lookUp
+        self.openApps = openApps
     }
 
     // MARK: State
@@ -63,7 +66,9 @@ public final class Updater {
     /// `nil` when nothing was updated, or that was cleared.
     public var progress: UpdateProgress? {
         guard !series.isEmpty else { return nil }
-        let notStarted = series.count { $0.outcome == .cancelled && $0.output.isEmpty }
+        let notStarted = series.count { job in
+            job.outcome == .cancelled && job.output.isEmpty && !results.contains { $0.id == job.item }
+        }
         let own = results.filter { result in series.contains { $0.item == result.id } }
         return UpdateProgress(
             total: series.count,
@@ -122,7 +127,7 @@ public final class Updater {
 
     /// Only does something when there is a plan to say yes to. Pressing twice does it once.
     public func confirm() {
-        guard let check, let plan = check.answer?.plan else { return }
+        guard let check, let plan = check.answer?.plan, !openApps.mustQuitFirst(plan.appUses) else { return }
         cancel()
         let items = plan.updates.compactMap { part in
             check.items.first { $0.id.token == part.name && $0.id.kind == part.kind }.map { (item: $0, part: part) }
@@ -148,22 +153,44 @@ public final class Updater {
         let extras = items.count == 1 ? plan.extras : []
         let newExtras = extras.filter { installed.contents?.has($0) == false }
         series += items.map { item, _ in
-            queue.add(
+            let command = BrewCommand.upgrade(
+                [item.id.token], item.id.kind, includingSelfUpdating: check.includesSelfUpdating, dryRun: false)
+            let uses = plan.apps.filter { $0.id == item.id }.compactMap(\.use)
+            let turn = Turn()
+            return queue.add(
                 "Update \(item.item.displayName)",
-                .upgrade([item.id.token], item.id.kind, includingSelfUpdating: check.includesSelfUpdating, dryRun: false),
+                command,
                 for: item.id,
-                using: check.runner
+                using: check.runner,
+                retry: BrewJob.Retry(
+                    isPossible: { [weak self] in self?.state(of: item.id) == .available },
+                    start: { [weak self] in self?.ask(about: item.id) })
             ) { [self] result in
                 await installed.catchUp()
-                return finish(item, result, others: others, newExtras: newExtras)
+                return finish(item, result, others: others, newExtras: newExtras, isStillOpen: turn.isStillOpen)
+            } decide: { [openApps] in
+                // It may have been opened again while this waited.
+                turn.isStillOpen = openApps.mustQuitFirst(uses)
+                return turn.isStillOpen ? nil : command
             }
         }
     }
 
+    /// What was found out when it was the job's turn.
+    private final class Turn {
+        var isStillOpen = false
+    }
+
     /// Looks at what is really there now, and keeps the result.
     private func finish(
-        _ item: OutdatedItem, _ result: BrewResult, others: [ChangePart], newExtras: [ChangePart]
+        _ item: OutdatedItem, _ result: BrewResult, others: [ChangePart], newExtras: [ChangePart], isStillOpen: Bool
     ) -> JobReport {
+        if isStillOpen {
+            let report = JobReport(stillOpen: item.item.displayName)
+            results.append(UpdateResult(
+                item: item.item, oldVersion: item.oldVersion, versionNow: item.oldVersion, isUpdated: false, report: report))
+            return report
+        }
         // After a failed read the list is still the old one, which proves nothing.
         let contents = installed.problem == nil ? installed.contents : nil
         let versionNow = contents.map { $0.item(item.id)?.version }
@@ -217,6 +244,7 @@ public final class Updater {
             )
             let answer = await inquiry.answer(about: check.items)
             guard !Task.isCancelled, self.check?.id == check.id else { return }
+            openApps.look()
             self.check?.answer = answer
             // The list must be out of date, or there would have been no button.
             if case .nothingToUpdate = answer { installed.startRefresh() }

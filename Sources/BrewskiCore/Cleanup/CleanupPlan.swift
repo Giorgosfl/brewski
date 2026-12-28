@@ -71,8 +71,7 @@ public enum CleanupAnswer: Sendable {
         case .couldNotStart(let message):
             self = .failed(JobReport("Homebrew couldn't be started: \(message)."), words)
         case .failed, .cancelled:
-            let problem = BrewProblem(in: words)
-            self = .failed(JobReport(problem?.explanation ?? words.quote, advice: problem?.advice), words)
+            self = .failed(BrewProblem(in: words).map(JobReport.init) ?? JobReport(words.quote), words)
         case .succeeded:
             if !reading.isCutShort, let plan = await plan(answer) {
                 self = .plan(plan, words: words, warnings: BrewOutput(lines: reading.messages.lines.trimmed))
@@ -139,7 +138,9 @@ extension CleanupPlan {
             mayHaveUnmentioned: unmentioned == nil)
     }
 
-    init(unneeded names: [String], sizes: [String: Int64], installed: InstalledContents?) {
+    init(unneeded: [String], sizes: [String: Int64], installed: InstalledContents?) {
+        // Homebrew doesn't count what it can't load, because its source isn't approved.
+        let names = unneeded.filter { installed?.unseenDependents(of: .init(kind: .commandLineTool, token: $0)).isEmpty != false }
         var older: [String] = []
         let tools = names.map { name in
             let part = ChangePart(name: name, kind: .commandLineTool, in: installed)

@@ -5,9 +5,10 @@ extension View {
     /// Shows the question whether to install something, whenever `installer` has one.
     /// - Parameter lookAlikes: Items that share their name with another. Those get Homebrew's own
     ///   name too, so nobody says yes to the wrong one.
-    func installQuestion(_ installer: Installer, lookAlikes: Set<CatalogItem.ID>) -> some View {
-        sheet(item: Binding(get: { installer.check }, set: { if $0 == nil { installer.cancel() } })) { check in
-            InstallSheet(check: check, installer: installer, showsToken: lookAlikes.contains(check.item.id))
+    func installQuestion(_ changes: Changes, lookAlikes: Set<CatalogItem.ID>) -> some View {
+        let installer = changes.installer
+        return sheet(item: Binding(get: { installer.check }, set: { if $0 == nil { installer.cancel() } })) { check in
+            InstallSheet(check: check, installer: installer, approver: changes.approver, showsToken: lookAlikes.contains(check.item.id))
         }
     }
 }
@@ -15,9 +16,15 @@ extension View {
 private struct InstallSheet: View {
     let check: InstallCheck
     let installer: Installer
+    let approver: SourceApprover
     let showsToken: Bool
 
     private var item: CatalogItem { check.item }
+
+    /// What is there already and would be taken over. Then it is another question.
+    private var existing: [ExistingApp] {
+        if case .plan(let plan, _) = check.answer { plan.existing } else { [] }
+    }
 
     var body: some View {
         ConfirmationSheet(title: title, action: action, cancel: installer.cancel) {
@@ -30,6 +37,7 @@ private struct InstallSheet: View {
 
     private var title: String {
         switch check.answer {
+        case .plan where !existing.isEmpty: "Let Homebrew look after \(item.displayName)?"
         case nil, .plan, .unclear: "Install \(item.displayName)?"
         case .nothingToInstall: "There is nothing to install"
         case .failed: "\(item.displayName) can't be installed right now"
@@ -39,6 +47,7 @@ private struct InstallSheet: View {
     private var action: ConfirmationAction {
         switch check.answer {
         case nil: .confirm("Install", nil)
+        case .plan where !existing.isEmpty: .confirmDeliberately("Take Over", installer.confirm)
         case .plan, .unclear: .confirm("Install", installer.confirm)
         case .nothingToInstall, .failed: .tryAgain(installer.tryAgain)
         }
@@ -51,9 +60,11 @@ private struct InstallSheet: View {
                 ProgressView().controlSize(.small)
                 Text("Looking up what comes along…")
             }
+            SlowNote(advice: "You can wait, or cancel.")
         case .plan(let plan, let remarks):
             facts(version: plan.version, download: plan.downloadText)
             notice
+            ForEach(plan.takeOverTexts(for: item.displayName), id: \.self) { paragraph($0) }
             ForEach(plan.consequences(for: item.displayName), id: \.self) { paragraph($0) }
             if !plan.extras.isEmpty || !plan.updates.isEmpty {
                 PartList(sections: sections(of: plan))
@@ -76,6 +87,9 @@ private struct InstallSheet: View {
         case .failed(let report, let words):
             paragraph(report.message)
             if let advice = report.advice { paragraph(advice) }
+            RemedyButton(remedy: report.remedy, approver: approver, close: installer.cancel) { [installer, item] in
+                installer.ask(about: item)
+            }
             paragraph("Nothing was changed.").foregroundStyle(.secondary)
             WordsOnDemand(words: words)
         }
@@ -105,7 +119,8 @@ private struct InstallSheet: View {
 
     private var announcement: String {
         switch check.answer {
-        case .plan(let plan, _): plan.consequences(for: item.displayName).joined(separator: " ")
+        case .plan(let plan, _):
+            (plan.takeOverTexts(for: item.displayName) + plan.consequences(for: item.displayName)).joined(separator: " ")
         case .unclear: "Brewski couldn't make out what comes along."
         case .failed(let report, _): report.message
         case .nothingToInstall, nil: title

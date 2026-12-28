@@ -34,9 +34,16 @@ extension PhasingOutReport {
 
     /// `nil` when everything could be looked up.
     public var unclearText: String? {
-        guard !unclear.isEmpty else { return nil }
-        return "Brewski can't tell for \(unclear.map(\.displayName).asList), because Homebrew has no "
-            + "up-to-date information about \(unclear.count == 1 ? "it" : "them")."
+        func names(_ items: [CatalogItem]) -> String { items.map(\.displayName).asList }
+        let unapproved = unclear.filter { unapprovedIDs.contains($0.id) }
+        let others = unclear.filter { !unapprovedIDs.contains($0.id) }
+        let texts = [
+            others.isEmpty ? nil : "Brewski can't tell for \(names(others)), because Homebrew has no "
+                + "up-to-date information about \(others.count == 1 ? "it" : "them").",
+            unapproved.isEmpty ? nil : "Brewski can't tell for \(names(unapproved)), because "
+                + "\(unapproved.count == 1 ? "its source isn't" : "their sources aren't") approved on this Mac.",
+        ].compactMap(\.self)
+        return texts.isEmpty ? nil : texts.joined(separator: " ")
     }
 }
 

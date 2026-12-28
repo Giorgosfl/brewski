@@ -58,7 +58,7 @@ public struct UpdatesProblem: Error, Sendable {
         if case .couldNotStart(let message) = outcome {
             report = JobReport("Homebrew couldn't be started: \(message).")
         } else if let problem = BrewProblem(in: words) {
-            report = JobReport(problem.explanation, advice: problem.advice)
+            report = JobReport(problem)
         } else {
             report = JobReport(words.quote)
         }
