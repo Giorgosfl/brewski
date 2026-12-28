@@ -59,6 +59,7 @@ struct CleanupView: View {
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
+                if state == .looking { SlowNote(advice: "You can wait, or go to another page and come back to try again.") }
                 if let result = cleaner.results[kind] { resultLine(result) }
             }
             Spacer(minLength: 0)

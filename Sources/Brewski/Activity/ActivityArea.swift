@@ -4,6 +4,7 @@ import SwiftUI
 /// What `brew` is doing, at the bottom of the window. Takes no space until something has run.
 struct ActivityArea: View {
     let queue: BrewQueue
+    let approver: SourceApprover
 
     @ViewState private var showsDetails = false
     /// The job chosen in the list. Without a choice the output follows whatever is running.
@@ -13,7 +14,7 @@ struct ActivityArea: View {
         if let latest {
             VStack(spacing: 0) {
                 Divider()
-                ActivitySummary(queue: queue, job: latest, showsDetails: $showsDetails)
+                ActivitySummary(queue: queue, approver: approver, job: latest, showsDetails: $showsDetails)
                 if showsDetails {
                     Divider()
                     HStack(spacing: 0) {
@@ -36,9 +37,10 @@ struct ActivityArea: View {
         }
     }
 
-    /// Looking for updates has a place of its own. It is only shown here when something waits for it.
+    /// Looking for updates has a place of its own. It is only shown here when something waits for it, or
+    /// when it has been silent for so long that someone should know.
     private var latest: BrewJob? {
-        if let current = queue.current, !current.isRoutine || !queue.waiting.isEmpty { return current }
+        if let current = queue.current, !current.isRoutine || !queue.waiting.isEmpty || current.quietTime != nil { return current }
         return queue.ended.last
     }
 
@@ -50,6 +52,7 @@ struct ActivityArea: View {
 /// The line that is always there while something runs, and afterwards until it is closed.
 private struct ActivitySummary: View {
     let queue: BrewQueue
+    let approver: SourceApprover
     let job: BrewJob
     @Binding var showsDetails: Bool
 
@@ -70,6 +73,10 @@ private struct ActivitySummary: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
+                if let quiet = job.quietText {
+                    // No `fixedSize`, for the same reason as in `ReportText`.
+                    Text(quiet).font(.callout).textSelection(.enabled)
+                }
             }
             Spacer()
             if let others {
@@ -78,6 +85,12 @@ private struct ActivitySummary: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .fixedSize()
+            }
+            RemedyButton(remedy: job.report?.remedy, approver: approver) { [job] in job.askAgain() }
+                .id(job.id)
+            if job.canRetry {
+                Button("Try Again") { job.askAgain() }
+                    .help("Shows the question again before anything happens")
             }
             Button(showsDetails ? "Hide Details" : "Show Details") { showsDetails.toggle() }
             if job.outcome == nil {
@@ -95,6 +108,9 @@ private struct ActivitySummary: View {
         .padding(.vertical, 8)
         .onChange(of: job.report) { _, report in
             if let report { AccessibilityNotification.Announcement(report.message).post() }
+        }
+        .onChange(of: job.quietText == nil) { _, isTalking in
+            if !isTalking, let quiet = job.quietText { AccessibilityNotification.Announcement(quiet).post() }
         }
     }
 

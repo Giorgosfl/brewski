@@ -21,16 +21,25 @@ public final class BrewQueue {
     /// `nil` when nobody can be asked for the password. What needs it then fails.
     @ObservationIgnored private let passwords: PasswordHelper?
     @ObservationIgnored private let account: @MainActor () -> Account
+    /// How long a job may be silent before `BrewJob.quietTime` says so.
+    @ObservationIgnored private let quietLimit: Duration
+    @ObservationIgnored private let now: @MainActor () -> SuspendingClock.Instant
+
+    /// A big download or a build is easily silent for a minute, and that is nothing to bother anyone with.
+    public static let usualQuietLimit = Duration.seconds(180)
 
     /// - Parameter passwords: How jobs ask for the admin password. In the app, `PasswordHelper.forApp()`.
-    public convenience init(passwords: PasswordHelper? = nil) {
-        self.init(passwords: passwords, updateInterval: .milliseconds(100))
+    public convenience init(passwords: PasswordHelper? = nil, quietLimit: Duration = usualQuietLimit) {
+        self.init(passwords: passwords, updateInterval: .milliseconds(100), quietLimit: quietLimit)
     }
 
     init(
         passwords: PasswordHelper? = nil, account: @escaping @MainActor () -> Account = { .current },
-        updateInterval: Duration, endedLimit: Int = 200
+        updateInterval: Duration, endedLimit: Int = 200, quietLimit: Duration = usualQuietLimit,
+        now: @escaping @MainActor () -> SuspendingClock.Instant = { .now }
     ) {
+        self.quietLimit = quietLimit
+        self.now = now
         self.passwords = passwords
         self.account = account
         self.updateInterval = updateInterval
@@ -70,6 +79,7 @@ public final class BrewQueue {
     ///     example to wait for `InstalledStore.catchUp()`. Not used while quitting.
     ///   - isRoutine: It installs, updates and removes nothing, and may start by itself. It is
     ///     forgotten once it has ended, so whoever adds it has to say so if it didn't work.
+    ///   - retry: How to do it again after a failure. Only opens the question again.
     ///   - decide: Has the last word when it is the job's turn, before anything is started: gives the
     ///     command to run, or `nil` to leave it. The job then ends as cancelled, without output.
     ///     Nothing else in the queue runs in the meantime. Only reads.
@@ -80,12 +90,13 @@ public final class BrewQueue {
         for item: CatalogItem.ID? = nil,
         using runner: BrewRunner,
         isRoutine: Bool = false,
+        retry: BrewJob.Retry? = nil,
         report: (@MainActor (BrewResult) async -> JobReport)? = nil,
         decide: (@MainActor () async -> BrewCommand?)? = nil
     ) -> BrewJob {
         let job = BrewJob(
-            title: title, command: command, item: item, isRoutine: isRoutine, runner: runner, decide: decide,
-            makeReport: report)
+            title: title, command: command, item: item, isRoutine: isRoutine, runner: runner, retry: retry,
+            quietLimit: quietLimit, now: now, decide: decide, makeReport: report)
         jobs.append(job)
         if isClosed {
             job.end(BrewResult(outcome: .cancelled, output: BrewOutput()))
@@ -181,12 +192,48 @@ public final class BrewJob: Identifiable {
     public private(set) var passwordRequest: PasswordRequest?
     /// It is being stopped, but a step that runs as administrator has to finish first.
     public private(set) var isWaitingForAdministrator = false
+    /// For how long nothing was heard from it, once that is longer than usual. That doesn't mean that
+    /// anything is wrong. Never while it waits for the password.
+    public private(set) var quietTime: Duration?
+
+    /// How to do the same again.
+    public struct Retry {
+        let isPossible: @MainActor () -> Bool
+        let start: @MainActor () -> Void
+
+        init(isPossible: @escaping @MainActor () -> Bool, start: @escaping @MainActor () -> Void) {
+            self.isPossible = isPossible
+            self.start = start
+        }
+    }
+
+    /// It didn't work, and can be asked again.
+    public var canRetry: Bool {
+        guard let retry, report != nil else { return false }
+        return switch outcome {
+        case .failed, .couldNotStart: retry.isPossible()
+        // Left alone at the last moment, and not because someone cancelled it.
+        case .cancelled: wasLeftAlone && retry.isPossible()
+        case .succeeded, nil: false
+        }
+    }
+
+    /// Opens the question about it again. Changes nothing by itself.
+    public func askAgain() {
+        if canRetry { retry?.start() }
+    }
 
     public var outcome: BrewOutcome? {
         if case .ended(let outcome) = state { outcome } else { nil }
     }
 
     @ObservationIgnored private let runner: BrewRunner
+    @ObservationIgnored private let retry: Retry?
+    @ObservationIgnored private let quietLimit: Duration
+    /// Doesn't count while the Mac sleeps.
+    @ObservationIgnored private let now: @MainActor () -> SuspendingClock.Instant
+    @ObservationIgnored private var lastHeard: SuspendingClock.Instant
+    @ObservationIgnored private var wasLeftAlone = false
     @ObservationIgnored private var makeReport: (@MainActor (BrewResult) async -> JobReport)?
     @ObservationIgnored private var decide: (@MainActor () async -> BrewCommand?)?
     @ObservationIgnored private var deciding: Task<Void, Never>?
@@ -202,6 +249,9 @@ public final class BrewJob: Identifiable {
         item: CatalogItem.ID?,
         isRoutine: Bool,
         runner: BrewRunner,
+        retry: Retry?,
+        quietLimit: Duration,
+        now: @escaping @MainActor () -> SuspendingClock.Instant,
         decide: (@MainActor () async -> BrewCommand?)?,
         makeReport: (@MainActor (BrewResult) async -> JobReport)?
     ) {
@@ -210,6 +260,10 @@ public final class BrewJob: Identifiable {
         self.item = item
         self.isRoutine = isRoutine
         self.runner = runner
+        self.retry = retry
+        self.quietLimit = quietLimit
+        self.now = now
+        lastHeard = now()
         self.decide = decide
         self.makeReport = makeReport
     }
@@ -231,21 +285,48 @@ public final class BrewJob: Identifiable {
         // What was asked just before it was cancelled can still be on its way.
         let request = state == .running ? request : nil
         guard passwordRequest != request else { return }
+        heardSomething()
         passwordRequest = request
         whenPasswordRequestChanges?(self)
     }
 
+    private func heardSomething() {
+        lastHeard = now()
+        if quietTime != nil { quietTime = nil }
+    }
+
+    /// Whole minutes once it takes that long, so nothing on screen has to be drawn again all the time.
+    private func noteSilence() {
+        guard passwordRequest == nil else { return heardSomething() }
+        let silence = lastHeard.duration(to: now())
+        guard silence >= quietLimit else { return }
+        let step: Int64 = quietLimit < .seconds(60) ? 1 : 60
+        let rounded = Duration.seconds(silence.components.seconds / step * step)
+        if quietTime != rounded { quietTime = rounded }
+    }
+
     fileprivate func start(updateInterval: Duration, passwords: PasswordHelper?) {
         state = .running
+        heardSomething()
         guard let decide else { return launch(updateInterval: updateInterval, passwords: passwords) }
         self.decide = nil
         isDeciding = true
         deciding = Task {
+            let listening = Task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: updateInterval)
+                    if !Task.isCancelled { noteSilence() }
+                }
+            }
             let decided = await decide()
+            listening.cancel()
             isDeciding = false
             deciding = nil
             // Also not if it was cancelled meanwhile, whatever was decided.
-            guard state == .running, let decided else { return end(BrewResult(outcome: .cancelled, output: BrewOutput())) }
+            guard state == .running, let decided else {
+                wasLeftAlone = state == .running
+                return end(BrewResult(outcome: .cancelled, output: BrewOutput()))
+            }
             command = decided
             launch(updateInterval: updateInterval, passwords: passwords)
         }
@@ -263,13 +344,19 @@ public final class BrewJob: Identifiable {
             runner.start(command)
         }
         self.run = run
+        heardSomething()
 
         let updates = Task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: updateInterval)
                 guard !Task.isCancelled else { return }
                 let latest = run.output
-                if latest.revision != output.revision { output = latest }
+                if latest.revision != output.revision {
+                    output = latest
+                    heardSomething()
+                } else {
+                    noteSilence()
+                }
                 let isWaiting = run.isWaitingForAdministrator
                 if isWaiting != isWaitingForAdministrator { isWaitingForAdministrator = isWaiting }
             }
@@ -312,6 +399,7 @@ public final class BrewJob: Identifiable {
     }
 
     fileprivate func end(_ result: BrewResult) {
+        quietTime = nil
         output = result.output
         stoppedAt = result.stoppedAt
         isWaitingForAdministrator = false

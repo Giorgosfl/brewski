@@ -34,7 +34,9 @@ struct HomebrewProblemBanner: View {
 
     var body: some View {
         switch homebrew.status {
-        case nil, .found:
+        case nil:
+            SlowNote(advice: "You can wait, or quit Brewski and open it again.", padding: 12)
+        case .found:
             EmptyView()
         case .missing(let checked):
             banner(

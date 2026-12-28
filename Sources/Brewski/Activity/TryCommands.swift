@@ -34,6 +34,8 @@
                     button("Need the Password", "administrator", runner)
                     button("Need the Password Twice", "administrator password-script", runner)
                     button("Need the Password for Something Long", "administrator password-slow", runner)
+                    // Says something once and then nothing for ten minutes. See `BREWSKI_QUIET_AFTER`.
+                    button("Say Nothing for a Long Time", "silent 600", runner)
                     button("Ignore Cancel", "stubborn", runner)
                     Button("Queue 100") {
                         for number in 1...100 {

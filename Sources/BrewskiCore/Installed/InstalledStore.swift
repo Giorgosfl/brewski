@@ -15,7 +15,13 @@ public final class InstalledStore {
     /// is over but its effect isn't in `contents` yet.
     public private(set) var isCatchingUp = false
 
+    /// Reading normally takes a second. After a while someone should know that it is still going on.
+    public private(set) var isTakingLong = false
+
     @ObservationIgnored private let runner: @MainActor () -> BrewRunner?
+    @ObservationIgnored private let patience: Duration
+    /// The parts of the read that is going on.
+    @ObservationIgnored private var parts: [Task<Void, Never>] = []
     /// The newest read, which may be waiting for the one before it.
     @ObservationIgnored private var newest: Task<Void, Never>?
     /// The newest read, as long as it hasn't started.
@@ -24,7 +30,9 @@ public final class InstalledStore {
     @ObservationIgnored private var companions: [@MainActor () async -> Void] = []
 
     /// - Parameter runner: The Homebrew to ask, or `nil` while there is none. Nothing is read then.
-    public init(queue: BrewQueue, runner: @escaping @MainActor () -> BrewRunner?) {
+    /// - Parameter patience: How long a read may take before `isTakingLong` says so.
+    public init(queue: BrewQueue, patience: Duration = .seconds(60), runner: @escaping @MainActor () -> BrewRunner?) {
+        self.patience = patience
         self.runner = runner
         queue.whenJobEnds { [weak self] _ in
             guard let self else { return }
@@ -82,10 +90,22 @@ public final class InstalledStore {
         companions.append(companion)
     }
 
+    /// For when someone doesn't want to wait for a read any longer: stops it and begins a new one.
+    public func startOver() {
+        startRefresh()
+        parts.forEach { $0.cancel() }
+    }
+
     private func read() async {
-        let others = companions.map { companion in Task { await companion() } }
-        await readInstalled()
-        for other in others { await other.value }
+        parts = companions.map { companion in Task { await companion() } } + [Task { await readInstalled() }]
+        let watch = Task {
+            try await Task.sleep(for: patience)
+            isTakingLong = true
+        }
+        for part in parts { await part.value }
+        parts = []
+        watch.cancel()
+        if isTakingLong { isTakingLong = false }
     }
 
     private func readInstalled() async {

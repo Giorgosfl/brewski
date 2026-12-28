@@ -13,8 +13,8 @@ import Testing
             .alreadyThere(path: "/Applications/Sample's Zip.app")
         ),
         ("It seems there is already a Binary at '/opt/homebrew/bin/zip'.", .alreadyThere(path: "/opt/homebrew/bin/zip")),
-        ("Error: Refusing to load formula a/b/c from untrusted tap a/b.", .unofficialSource),
-        ("This command requires the tap a/b.", .unofficialSource),
+        ("Error: Refusing to load formula a/b/c from untrusted tap a/b.", .unofficialSource(UnofficialItem(.commandLineTool, "a/b/c"))),
+        ("This command requires the tap a/b.", .unofficialSource(nil)),
         ("Error: sample (1.0) reports different checksum: 0a1b", .downloadChanged),
         ("curl: (6) Could not resolve host: example.com", .noConnection),
         ("curl: (7) Failed to connect to example.com port 443", .noConnection),

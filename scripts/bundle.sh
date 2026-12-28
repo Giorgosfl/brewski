@@ -42,6 +42,7 @@ make_bundle() {
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
     <key>LSMinimumSystemVersion</key><string>$minimum</string>
+    <key>NSAppleEventsUsageDescription</key><string>Homebrew asks an open app to quit before it updates or uninstalls it.</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

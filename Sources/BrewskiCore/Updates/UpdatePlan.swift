@@ -23,6 +23,9 @@ public struct UpdatePlan: Hashable, Sendable {
     /// What is special about the apps among `updates`.
     public internal(set) var apps: [AppFacts] = []
 
+    /// To look whether any of them are open.
+    public var appUses: [AppUse] { apps.compactMap(\.use) }
+
     public struct Unavailable: Hashable, Sendable {
         public let item: CatalogItem
         public let report: JobReport
@@ -31,10 +34,8 @@ public struct UpdatePlan: Hashable, Sendable {
     public struct AppFacts: Hashable, Sendable {
         public let id: CatalogItem.ID
         public let displayName: String
-        /// On disk, such as `Keka.app`.
-        public let appNames: [String]
-        /// Homebrew closes it if it is open, and opens the new version.
-        public let isReopened: Bool
+        /// To look whether it is open. `nil` if nothing is known about where it is.
+        let use: AppUse?
         public let password: PasswordNeed
     }
 }
@@ -138,21 +139,5 @@ extension UpdatePlan {
         name != nil && updates.count + needed.count + followers.count == 1
             ? "The old version goes once the new one is there."
             : "The old versions go once the new ones are there."
-    }
-
-    /// Whether any of the apps in it are open, and what that means.
-    /// - Parameter openApps: Names on disk of the apps that are open now.
-    public func warnings(openApps: Set<String>) -> [String] {
-        let open = apps.filter { $0.appNames.contains(where: openApps.contains) }
-        let reopened = open.filter(\.isReopened).map(\.displayName)
-        let others = open.filter { !$0.isReopened }.map(\.displayName)
-        return [
-            reopened.isEmpty
-                ? nil
-                : "\(reopened.asList) \(reopened.count == 1 ? "is" : "are") open. Homebrew closes \(reopened.count == 1 ? "it" : "them") for the update and opens the new version. Save what you are doing first.",
-            others.isEmpty
-                ? nil
-                : "\(others.asList) \(others.count == 1 ? "is" : "are") open. Save what you are doing and close \(others.count == 1 ? "it" : "them") first.",
-        ].compactMap(\.self)
     }
 }

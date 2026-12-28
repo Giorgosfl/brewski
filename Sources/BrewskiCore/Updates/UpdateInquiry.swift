@@ -117,7 +117,7 @@ struct UpdateInquiry {
                 guard case .failed(let report, let words) = failure, !followers.isEmpty else { return failure }
                 return .failed(
                     JobReport("Something that uses it has to be updated along with it, and that can't be done now. \(report.message)",
-                              advice: report.advice),
+                              advice: report.advice, remedy: report.remedy),
                     words)
             }
             guard !reading.isCutShort, let dryRun = DryRun(reading.lines, about: .commandLineTool) else {
@@ -228,8 +228,7 @@ struct UpdateInquiry {
             plan.apps.append(.init(
                 id: item.id,
                 displayName: item.item.displayName,
-                appNames: record?.appNames ?? [],
-                isReopened: record?.isQuitFirst ?? false,
+                use: record?.use(of: item.item.displayName, isUpdate: true),
                 password: description?.needsPassword == true
                     ? .certain : record?.steps.contains(where: \.needsPassword) == true ? .probable : .notKnown
             ))

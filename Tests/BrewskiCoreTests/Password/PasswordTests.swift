@@ -132,7 +132,9 @@ import Testing
         let result = await job.result()
         #expect(result.stoppedAt == .anyPoint)
         #expect(result.output.text.contains("after") == (which == "helper"))
-        #expect(try trial.log == (which == "job" ? [] : ["nothing"]))
+        // Once the job is gone, `sudo` may or may not get to say that it got nothing. It never gets more.
+        let log = try trial.log
+        #expect(log == ["nothing"] || (which == "job" && log.isEmpty))
     }
 
     @Test func thePasswordIsNotHandedOverOnceSudoIsGone() async throws {

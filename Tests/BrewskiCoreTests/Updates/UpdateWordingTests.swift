@@ -51,22 +51,10 @@ struct UpdateWordingTests {
 
     @Test func theAdminPasswordComesFirst() {
         var plan = plan("a")
-        plan.apps = [.init(id: .init(kind: .app, token: "a"), displayName: "A", appNames: ["A.app"], isReopened: true, password: .certain)]
+        plan.apps = [.init(id: .init(kind: .app, token: "a"), displayName: "A", use: nil, password: .certain)]
         #expect(plan.consequences(for: "A", account: .administrator)[0]
             == "This needs the admin password. Brewski asks for it when it is time.")
         #expect(plan.consequences(for: nil, account: .administrator)[0].hasPrefix("A needs the admin password."))
-    }
-
-    @Test func openApps() {
-        var plan = UpdatePlan()
-        plan.apps = [
-            .init(id: .init(kind: .app, token: "a"), displayName: "A", appNames: ["A.app"], isReopened: true, password: .notKnown),
-            .init(id: .init(kind: .app, token: "b"), displayName: "B", appNames: ["B.app"], isReopened: false, password: .notKnown),
-        ]
-        #expect(plan.warnings(openApps: []).isEmpty)
-        #expect(plan.warnings(openApps: ["A.app"])
-            == ["A is open. Homebrew closes it for the update and opens the new version. Save what you are doing first."])
-        #expect(plan.warnings(openApps: ["B.app", "C.app"]) == ["B is open. Save what you are doing and close it first."])
     }
 
     // MARK: Afterwards

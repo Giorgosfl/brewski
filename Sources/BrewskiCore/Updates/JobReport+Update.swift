@@ -32,6 +32,7 @@ extension JobReport {
         }
 
         var advice: String?
+        var remedy: Remedy?
         var sentences: [String]
         switch result.outcome {
         case .succeeded:
@@ -49,6 +50,7 @@ extension JobReport {
             let reason = problem?.explanation ?? result.output.quote
             sentences = isUpdated ? [isHere, "But not everything went well.", reason] : [reason, isHere]
             advice = problem?.advice
+            remedy = problem?.remedy
         case .cancelled:
             sentences = if isUpdated {
                 [isHere, "It was already done when it was stopped."]
@@ -75,7 +77,7 @@ extension JobReport {
                 ? "1 extra came along: \(newExtras[0])."
                 : "\(newExtras.count) extras came along: \(newExtras.asList).")
         }
-        self.init(sentences.joined(separator: " "), advice: advice)
+        self.init(sentences.joined(separator: " "), advice: advice, remedy: remedy)
     }
 
     /// Homebrew takes the old version of an app apart before it puts the new one there. When that goes
@@ -124,6 +126,6 @@ extension JobReport {
         case .cancelled: "It was stopped."
         case .couldNotStart(let message): "Homebrew couldn't be started: \(message)."
         }
-        self.init([reason, isHere].compactMap(\.self).joined(separator: " "), advice: problem?.advice)
+        self.init([reason, isHere].compactMap(\.self).joined(separator: " "), advice: problem?.advice, remedy: problem?.remedy)
     }
 }

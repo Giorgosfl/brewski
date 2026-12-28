@@ -20,7 +20,7 @@ struct SecurityDetailView: View {
                     HealthDetailHeader(installed: installed, showsToken: showsToken) {}
                     if let problem = report.problem(of: installed.id) {
                         whatToDo(problem)
-                        if problem.isAboutNewest { explanation(of: .aboutNewest) }
+                        if problem.isAboutNewest { explanation(of: .aboutNewest, installed) }
                         Text(problem.countText).font(.headline).accessibilityAddTraits(.isHeader)
                         // By position, because nothing says that names are unique.
                         ForEach(problem.vulnerabilities.indices, id: \.self) { index in
@@ -29,7 +29,7 @@ struct SecurityDetailView: View {
                                 vulnerability: vulnerability, fix: changes.security.fix(for: vulnerability, of: problem))
                         }
                     } else if let reason = report.reason(of: installed.id) {
-                        explanation(of: reason)
+                        explanation(of: reason, installed)
                     }
                 }
                 .padding(24)
@@ -65,7 +65,7 @@ struct SecurityDetailView: View {
             .foregroundStyle(.secondary)
     }
 
-    private func explanation(of reason: SecurityReport.Reason) -> some View {
+    private func explanation(of reason: SecurityReport.Reason, _ installed: InstalledItem) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             NotCheckedBadge()
             Text(reason.explanation)
@@ -75,6 +75,9 @@ struct SecurityDetailView: View {
                 Text("It may or may not have known problems.")
             } else {
                 Text("Updating it, and then checking again, gives a proper answer.")
+            }
+            if reason == .unapprovedSource, let source = installed.source, source.needsApproval {
+                LookAtSourceButton(source: source, approver: changes.approver)
             }
         }
         .textSelection(.enabled)

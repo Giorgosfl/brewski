@@ -1,6 +1,7 @@
 #!/bin/bash
 # Stands in for `brew` in tests and when trying the app, so nothing on the Mac ever changes.
-# The first argument says how to behave. Try it in a debug build with:
+# The first argument says how to behave, for example `silent [seconds]`: says something once and then
+# nothing for that long. Try it in a debug build with:
 #   BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 #
 # To pretend that something is installed, make a folder with a link to this script and the answer
@@ -17,6 +18,9 @@
 #   garbled              the dry run says something nobody has seen before
 #   nothing              the dry run finds nothing to do
 #   untrusted, unknown   the dry run itself fails
+#   existing             there is an app already, so it is refused unless it is to be taken over
+#   other-version        the same, but taking it over is refused too, because its version differs
+#   no-management        macOS doesn't allow changing other apps
 # The words after it are the extras. Every real install is added to `installs`, if that file is there.
 # While there is a file `install-hold`, installing waits.
 #
@@ -27,6 +31,7 @@
 #   breaks, no-access, still-open
 #                        after the dry run went well: goes wrong in that way, or in the last
 #                        case works although the app didn't close
+#   no-management        macOS doesn't allow changing other apps
 #   needed               the words after it are what needs it, so it is refused
 #   late-needed          the same, but the dry run doesn't notice
 #   garbled              the dry run says something nobody has seen before
@@ -45,7 +50,7 @@
 #   upgrade-<name>       what happens to one item. The first word is one of these:
 #     well               it works
 #     slow               takes a minute and then works. For cancelling
-#     breaks, offline, still-open
+#     breaks, offline, still-open, no-management
 #                        as for uninstalling. An app gets its old version back
 #     no-way-back        an app that doesn't get its old version back, so it is gone
 #     nothing            says it went well, and changes nothing
@@ -107,6 +112,20 @@
 # says 1.6MB for each. `dry-delay` works for both previews. Every real clean-up is added to `cleanups`,
 # if that file is there. Without HOMEBREW_NO_AUTOREMOVE it uninstalls the tools too, as Homebrew does.
 #
+# Unofficial sources work there too, once there is a file `sources.txt` with one per line:
+#   <user>/<source> <address, or - for none>
+# Everything that is called <user>/<source>/<name> then has to be approved, or it is refused. As with Homebrew,
+# `info --installed` leaves out such a tool, `outdated` and `vulns` do so for apps as well, and `list` doesn't.
+# So also put the tool in `formulae.txt`, and what Homebrew wrote down when it installed it in
+# `Cellar/<name>/<version>/INSTALL_RECEIPT.json`, next to the folder that `brew` is in.
+# What is approved is in `approved.txt`, one per line: `formula <full name>`, `cask <full name>` or
+# `tap <user>/<source>`. Installing or updating something for real by its full name approves it too, as
+# Homebrew does. Words in `approve-case`:
+#   breaks               approving fails, and so does taking it back
+#   nothing              says it went well, and changes nothing
+# `source-delay` is how long it takes to say something about a source. Every real `trust` and `untrust` is
+# added to `approvals`, if that file is there.
+#
 # The admin password works there too, for installing, uninstalling and updating. It never touches the real
 # `sudo`. Make a link called `sudo` to `.build/debug/PretendSudo`, and put the SHA-256 of a password you
 # made up in `sudo-password`. Never use a real one:
@@ -136,6 +155,76 @@ remember() {
     LIST="$list" ENTRY="$entry" /usr/bin/perl -0pe \
         's/("$ENV{LIST}"\s*:\s*\[)\s*(\]?)/$1 . $ENV{ENTRY} . ($2 ? "]" : ",")/e' \
         "$here/installed.json" >"$here/installed.new" && mv "$here/installed.new" "$here/installed.json"
+}
+
+# Succeeds if something comes from a source that isn't approved. unapproved <--cask or --formula> <name>
+unapproved() {
+    if [[ ! -e "$here/sources.txt" || "$2" != */*/* ]]; then return 1; fi
+    ! /usr/bin/grep -qxF -e "${1#--} $2" -e "tap ${2%/*}" "$here/approved.txt" 2>/dev/null
+}
+
+# What Homebrew says when it won't load something. refuse_source <--cask or --formula> <name>
+refuse_source() {
+    echo "Error: Refusing to load ${1#--} $2 from untrusted tap ${2%/*}." >&2
+    echo "Run \`brew trust $1 $2\` to trust it." >&2
+}
+
+# Writes down that something is approved, once. approve <--cask or --formula or --tap> <name>
+approve() {
+    if [[ ! -e "$here/sources.txt" || "$2" != */* ]]; then return; fi
+    /usr/bin/grep -qxF "${1#--} $2" "$here/approved.txt" 2>/dev/null || echo "${1#--} $2" >>"$here/approved.txt"
+}
+
+# trust --json=v1, or trust or untrust <--cask or --formula or --tap> <name>
+trust() {
+    if [[ "$*" == "trust --json=v1" ]]; then
+        local kind list
+        printf '{'
+        for kind in tap formula cask command; do
+            list="$(/usr/bin/awk -v kind="$kind" '$1 == kind { printf "%s\"%s\"", (n++ ? ", " : ""), $2 }' "$here/approved.txt" 2>/dev/null)"
+            case "$kind" in formula) kind=formulae ;; *) kind="${kind}s" ;; esac
+            printf '%s"%s": [%s]' "$([[ $kind == taps ]] || printf ', ')" "$kind" "$list"
+        done
+        echo '}'
+        return
+    fi
+    if [[ $# != 3 || ! "$2" =~ ^--(cask|formula|tap)$ ]]; then echo "Error: invalid usage: $*" >&2; exit 1; fi
+    if [[ -e "$here/approvals" ]]; then echo "$*" >>"$here/approvals"; fi
+    case "$(cat "$here/approve-case" 2>/dev/null)" in
+        breaks) echo "Error: something nobody has seen before" >&2; exit 1 ;;
+        nothing) return ;;
+    esac
+    if [[ "$1" == trust ]]; then
+        approve "$2" "$3"
+        echo "==> Trusted ${2#--} $3"
+    else
+        # Taking back a whole source also goes for what was approved one by one.
+        /usr/bin/awk -v line="${2#--} $3" -v start="$([[ "$2" == --tap ]] && echo "$3/")" \
+            '$0 != line && (start == "" || index($2, start) != 1)' "$here/approved.txt" >"$here/approved.new" 2>/dev/null
+        mv "$here/approved.new" "$here/approved.txt"
+        echo "==> Untrusted ${2#--} $3"
+    fi
+}
+
+# tap-info --json <user>/<source>...
+tap_info() {
+    if [[ "${1:-}" != --json ]]; then echo "Error: invalid option: $*" >&2; exit 1; fi
+    shift
+    sleep "$(cat "$here/source-delay" 2>/dev/null || echo 0)"
+    local name address entries=()
+    for name in "$@"; do
+        address="$(/usr/bin/awk -v name="$name" '$1 == name { print $2 }' "$here/sources.txt" 2>/dev/null)"
+        if [[ -z "$address" ]]; then
+            entries+=("{\"name\": \"$name\", \"installed\": false, \"official\": false, \"trusted\": false}")
+            continue
+        fi
+        local approved=false remote="\"$address\""
+        if /usr/bin/grep -qxF "tap $name" "$here/approved.txt" 2>/dev/null; then approved=true; fi
+        if [[ "$address" == - ]]; then remote=null; fi
+        entries+=("{\"name\": \"$name\", \"installed\": true, \"official\": false, \"trusted\": $approved, \"remote\": $remote}")
+    done
+    local IFS=,
+    echo "[${entries[*]}]"
 }
 
 # Runs something the way Homebrew does as administrator. as_administrator <program> [argument...]
@@ -193,10 +282,11 @@ install_several() {
 
 # install [--dry-run] <--cask or --formula> <name>
 install() {
-    local dry="" kind="" name="" names=()
+    local dry="" kind="" name="" adopt="" names=()
     for argument in "$@"; do
         case "$argument" in
             --dry-run) dry=yes ;;
+            --adopt) adopt=yes ;;
             --cask | --formula) kind="$argument" ;;
             -*) echo "Error: invalid option: $argument" >&2; exit 1 ;;
             *) name="$argument"; names+=("$argument") ;;
@@ -220,6 +310,12 @@ install() {
                 exit 1 ;;
             unknown) echo "Warning: No available formula with the name \"$name\"." >&2; exit 1 ;;
         esac
+        if unapproved "$kind" "$name"; then
+            echo "==> Requested packages (full plan requires trust)"
+            echo "$name"
+            refuse_source "$kind" "$name"
+            exit 1
+        fi
         local count=${#extras[@]} word=dependencies
         if [[ $count == 1 ]]; then word=dependency; fi
         if [[ "$kind" == --cask ]]; then
@@ -243,6 +339,7 @@ install() {
     fi
 
     if [[ -e "$here/installs" ]]; then echo "$*" >>"$here/installs"; fi
+    approve "$kind" "$name"
     echo "==> Fetching downloads for: $name"
     sleep "$(cat "$here/install-delay" 2>/dev/null || echo 0)"
     while [[ -e "$here/install-hold" ]]; do sleep 0.05; done
@@ -271,6 +368,19 @@ install() {
                 echo "Error: $name: Failure while executing; \`/usr/bin/sudo -u root -- /usr/sbin/installer\` exited with 1." >&2
                 exit 1
             fi ;;
+        existing | other-version)
+            if [[ -z "$adopt" ]]; then
+                echo "Error: $name: It seems there is already an App at '/Applications/$name.app'." >&2
+                exit 1
+            fi
+            echo "==> Adopting existing App at '/Applications/$name.app'"
+            if [[ "$how" == other-version ]]; then
+                echo "Error: $name: It seems the existing App is different from the one being installed." >&2
+                exit 1
+            fi ;;
+        no-management)
+            echo "Error: $name: Cannot upgrade '/Applications/$name.app' because your terminal does not have App Management permissions." >&2
+            exit 1 ;;
         in-the-way)
             echo "Error: $name: It seems there is already an App at '/Applications/$name.app'." >&2
             exit 1 ;;
@@ -280,6 +390,35 @@ install() {
     esac
     remember "$kind" "$name"
     echo "$name was successfully installed!"
+}
+
+# The full names of the installed tools from a source that isn't approved, as in `vulns.txt`.
+unapproved_tools() {
+    local name
+    if [[ ! -e "$here/sources.txt" ]]; then return; fi
+    /usr/bin/perl -MJSON::PP -0ne 'print map { ($_->{full_name} // $_->{name}) . "\n" } @{decode_json($_)->{formulae}}' \
+        "$here/installed.json" | while read -r name; do
+        if unapproved --formula "$name"; then echo "untrusted $name"; fi
+    done
+}
+
+# `installed.json` without the tools that Homebrew doesn't load. With `all` without such apps too. readable [all]
+readable() {
+    if [[ ! -e "$here/sources.txt" ]]; then cat "$here/installed.json"; return; fi
+    /usr/bin/perl -MJSON::PP -e '
+        my ($file, $approved, $all) = @ARGV;
+        open(my $in, "<", $file) or exit 1;
+        my $here = decode_json(do { local $/; <$in> });
+        my %approved;
+        if (open(my $lines, "<", $approved)) { while (<$lines>) { chomp; $approved{$_} = 1 } }
+        my $loads = sub {
+            my ($kind, $name) = @_;
+            return $name !~ m{^(.+/.+)/} || $approved{"tap $1"} || $approved{"$kind $name"};
+        };
+        $here->{formulae} = [grep { $loads->("formula", $_->{full_name} // $_->{name}) } @{$here->{formulae}}];
+        $here->{casks} = [grep { $loads->("cask", $_->{full_token} // $_->{token}) } @{$here->{casks}}] if $all;
+        print encode_json($here);
+    ' "$here/installed.json" "$here/approved.txt" "${1:-}"
 }
 
 # Does something with what is in `installed.json`. installed <what> <--cask or --formula> <name>
@@ -407,6 +546,9 @@ uninstall() {
             breaks)
                 echo "Error: $name: something nobody has seen before" >&2
                 exit 1 ;;
+            no-management)
+                echo "Error: $name: Cannot remove '/Applications/$name.app' because your terminal does not have App Management permissions." >&2
+                exit 1 ;;
             no-access)
                 echo "Error: Unable to remove some files. Please enable Full Disk Access for your terminal under System Settings → Privacy & Security → Full Disk Access." >&2
                 exit 1 ;;
@@ -415,6 +557,11 @@ uninstall() {
                 echo "Warning: Application 'com.example.$name' did not quit." >&2 ;;
         esac
         installed forget "$kind" "$name"
+        # The approval goes with it, unless it is for the whole source.
+        if [[ "$name" == */*/* && -e "$here/approved.txt" ]]; then
+            /usr/bin/awk -v line="${kind#--} $name" '$0 != line' "$here/approved.txt" >"$here/approved.new"
+            mv "$here/approved.new" "$here/approved.txt"
+        fi
     done
 
     # Like Homebrew: tidies up by itself, unless told not to or something went wrong.
@@ -489,7 +636,7 @@ outdated() {
                 pinned_version => $item->{pinned} ? $item->{installed} : undef };
         }
         print JSON::PP->new->pretty->canonical->encode(\%answer);
-    ' "$here/installed.json" "$here/newest.txt" "$all"
+    ' <(readable all) "$here/newest.txt" "$all"
 }
 
 update() {
@@ -543,6 +690,8 @@ upgrade() {
             echo "$name $(newest "$kind" "$name")" >&2
             exit 1
         fi
+        if [[ -z "$dry" ]]; then approve "$kind" "$name"
+        elif unapproved "$kind" "$name"; then refuse_source "$kind" "$name"; exit 1; fi
         read -r -a words <<<"$(cat "$here/upgrade-${name//\//_}" 2>/dev/null || echo well)"
         case "${words[0]}" in
             untrusted) echo "Error: Refusing to load formula $name from untrusted tap ${name%/*}." >&2; exit 1 ;;
@@ -646,6 +795,9 @@ upgrade() {
             still-open)
                 echo "==> Quitting application 'com.example.$name'..."
                 echo "Warning: Application 'com.example.$name' did not quit." >&2 ;;
+            no-management)
+                echo "Error: $name: Cannot upgrade '/Applications/$name.app' because your terminal does not have App Management permissions." >&2
+                exit 1 ;;
             nothing) continue ;;
         esac
         installed become "$kind" "$name" "$new"
@@ -776,7 +928,7 @@ vulns() {
             checked => $checked, complete => $complete ? JSON::PP::true : JSON::PP::false,
             outdated_without_sbom => \@newest, unscanned_formulae => \%unscanned });
         exit((grep { @{$_->{vulnerabilities}} } @findings) || @newest || %unscanned ? 1 : 0);
-    ' "$here/installed.json" "$here/vulns.txt")"
+    ' "$here/installed.json" <(cat "$here/vulns.txt" 2>/dev/null; unapproved_tools))"
     status=$?
     while [[ -e "$here/vulns-hold" ]]; do sleep 0.05; done
     case "$how" in
@@ -982,7 +1134,7 @@ case "${1:-}" in
             echo "Error: No available formula or cask with the name \"$name\"." >&2
             exit 1
         fi
-        answer="$(cat "$here/installed.json" 2>/dev/null)" && found=yes || found=""
+        answer="$(readable 2>/dev/null)" && found=yes || found=""
         if [[ -e "$here/reads" ]]; then echo read >>"$here/reads"; fi
         if [[ -z "$found" ]]; then echo "Error: nothing to read" >&2; exit 1; fi
         if [[ -e "$here/delay" ]]; then sleep "$(cat "$here/delay")"; fi
@@ -1019,6 +1171,18 @@ case "${1:-}" in
     vulns)
         shift
         vulns "$@" ;;
+    trust | untrust)
+        trust "$@" ;;
+    tap-info)
+        shift
+        tap_info "$@" ;;
+    # Says something once, and then nothing. silent [seconds]
+    silent)
+        trap 'exit 130' INT
+        echo "==> Fetching something"
+        sleep "${2:-600}" &
+        wait $!
+        echo "==> Done" ;;
     # Changes what is installed to what is in another folder. becomes <folder> [exit code]
     becomes)
         echo "==> Changing what is installed"

@@ -28,6 +28,14 @@ enum FakeBrew {
 
 struct TookTooLong: Error {}
 
+/// How long the processor worked on something. Unlike the time on the clock, that is about the same
+/// when the Mac is busy with other things.
+func workingTime(_ work: () throws -> Void) rethrows -> Duration {
+    let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+    try work()
+    return .nanoseconds(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start)
+}
+
 /// Checks again and again until something is true.
 func eventually(
     within limit: Duration = .seconds(20),

@@ -13,8 +13,11 @@ public enum BrewProblem: Hashable, Sendable {
     case wrongPassword
     /// Something Homebrew didn't put there is in the way, for example `/Applications/Keka.app`.
     case alreadyThere(path: String)
-    /// The source isn't approved on this Mac, or not even known.
-    case unofficialSource
+    /// The source isn't approved on this Mac, or not even known. The item is what has to be approved, if
+    /// Homebrew said that in a way that leaves no doubt.
+    case unofficialSource(UnofficialItem?)
+    /// The app that is there isn't the version Homebrew would install, so it doesn't take it over.
+    case differentVersion
     /// The download isn't the file Homebrew expected.
     case downloadChanged
     /// No server was reached at all.
@@ -68,7 +71,9 @@ public enum BrewProblem: Hashable, Sendable {
         { line in
             line.firstMatch(of: /It seems there is already an? .+ at '(.+)'/).map { .alreadyThere(path: String($0.1)) }
         },
-        contains(["from untrusted tap", "This command requires the tap "], .unofficialSource),
+        { line in line.contains("from untrusted tap") ? .unofficialSource(UnofficialItem(refusal: line)) : nil },
+        contains(["This command requires the tap "], .unofficialSource(nil)),
+        { line in line.contains(/It seems the existing .+ is different from the one being installed/) ? .differentVersion : nil },
         contains(["reports different checksum", "SHA-256 mismatch", "SHA256 mismatch"], .downloadChanged),
         { line in
             // Name not found, no connection, timed out. The second is what `git` says.
@@ -120,7 +125,9 @@ public enum BrewProblem: Hashable, Sendable {
         case .alreadyThere(let path):
             "There is already something at \(path) that Homebrew didn't put there, and Brewski won't replace it."
         case .unofficialSource:
-            "This comes from an unofficial source that isn't approved on this Mac. Brewski can't approve sources yet."
+            "This comes from an unofficial source that isn't approved on this Mac."
+        case .differentVersion:
+            "The app that is already there has another version than the one Homebrew would install, so Homebrew didn't take it over."
         case .downloadChanged:
             "The download isn't the file Homebrew expected, so it wasn't used."
         case .noConnection:
@@ -163,17 +170,40 @@ public enum BrewProblem: Hashable, Sendable {
         case .appMissing: "If it was moved, put it back. If it was deleted, uninstall it here and install it again."
         case .homebrewBusy: "Wait until that is done, then try again."
         case .needsAppManagement:
-            "Allow Brewski in System Settings, under Privacy & Security, App Management. Then try again."
+            Self.permissionAdvice(.appManagement)
         case .needsDiskAccess:
-            "Allow Brewski in System Settings, under Privacy & Security, Full Disk Access. Then try again."
+            Self.permissionAdvice(.fullDiskAccess)
         case .needsPassword: "Quit Brewski and open it again, then try once more."
         case .needsAdministrator:
             "An administrator can make your account one too, in System Settings, under Users & Groups. "
                 + "Or do this while an administrator is logged in."
         case .wrongPassword: "Try again with the password you log in to this Mac with."
-        case .alreadyThere, .unofficialSource, .notFound, .neededBy, .notInstalled, .manualInstaller,
+        case .alreadyThere(let path):
+            // For an app it depends on what was being done. See `JobReport.init(installing:)`.
+            path.hasSuffix(".app") ? nil : "Move it somewhere else if you still need it, then try again."
+        case .differentVersion:
+            "Update the app itself first and try again. Or move it to the Trash and install it here. Its settings stay."
+        case .unofficialSource(let item):
+            item == nil ? nil : "Look at the source first, and decide whether you trust it."
+        case .notFound, .neededBy, .notInstalled, .manualInstaller,
              .notAllowed: nil
         }
+    }
+
+    /// Something Brewski can do about it, for on a button.
+    public var remedy: Remedy? {
+        switch self {
+        case .needsAppManagement: .openSettings(.appManagement)
+        case .needsDiskAccess: .openSettings(.fullDiskAccess)
+        case .unofficialSource(let item?): .lookAtSource(item)
+        default: nil
+        }
+    }
+
+    /// macOS counts Homebrew as a part of Brewski here, because Brewski started it.
+    private static func permissionAdvice(_ page: SettingsPage) -> String {
+        "Turn on Brewski in System Settings, under Privacy & Security, \(page.title). Then try again. "
+            + "If it still doesn't work, quit Brewski and open it again."
     }
 }
 

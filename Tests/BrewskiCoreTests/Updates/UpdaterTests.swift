@@ -134,7 +134,7 @@ import Testing
         #expect(plan.extras.map(\.name) == ["sample-idn"])
         #expect(plan.extras.map(\.kind) == [.commandLineTool])
         #expect(plan.downloadSize == nil)
-        #expect(plan.apps.map(\.appNames) == [["sample-zip.app"]])
+        #expect(plan.apps.map { $0.use?.paths } == [["/Applications/sample-zip.app"]])
     }
 
     @Test func knowsWhatAnAppDoesWhenItUpdates() async throws {
@@ -143,8 +143,9 @@ import Testing
             """)
         try homebrew.write(#"{"casks": [{"token": "sample-zip", "artifacts": [{"pkg": ["Zip.pkg"]}]}]}"#, to: "info-sample-zip.json")
         let app = try #require(try await answer(for: Sample.zip).plan?.apps.first)
-        #expect(app.appNames == ["Sample Zip.app"])
-        #expect(app.isReopened)
+        #expect(app.use?.paths == ["/Applications/Sample Zip.app"])
+        #expect(app.use?.askedIDs == ["com.example.zip"])
+        #expect(app.use?.forcedIDs == [])
         #expect(app.password == .certain)
     }
 

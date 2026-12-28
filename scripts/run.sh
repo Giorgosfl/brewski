@@ -27,7 +27,7 @@ rmdir "${new%/*}"
 
 # -n: open this copy even if another folder's Brewski is running.
 settings=()
-for name in BREWSKI_BREW_PATHS BREWSKI_FAKE_BREW BREWSKI_STANDARD_ACCOUNT; do
+for name in BREWSKI_BREW_PATHS BREWSKI_FAKE_BREW BREWSKI_STANDARD_ACCOUNT BREWSKI_QUIET_AFTER; do
     if [[ -n "${!name:-}" ]]; then settings+=(--env "$name=${!name}"); fi
 done
 open -n ${settings[@]+"${settings[@]}"} "$app"

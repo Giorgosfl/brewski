@@ -24,7 +24,7 @@ import Testing
              {"pkg": ["Sample.pkg"]}, {"installer": [{"manual": "x"}]}, {"postflight": null}]
             """)
         #expect(record.parts.map(\.name) == ["Sample.app", "New.app", "smpl", "sampler", "Sample.ttf"])
-        #expect(record.appNames == ["Sample.app", "New.app"])
+        #expect(record.names == ["Sample.app", "New.app"])
         #expect(record.parts.map(\.detail) == ["App", "App", "Command for Terminal", "Command for Terminal", "Font"])
         #expect(record.steps.isEmpty)
         #expect(record.dataSteps.isEmpty)
@@ -90,7 +90,7 @@ import Testing
         let homebrew = try FakeHomebrew(["info-someone_tools_sample.json": #"{"casks": [{"artifacts": [{"app": ["New.app"]}]}]}"#])
         try homebrew.writeDown("sample", receipt: receipt)
         let record = await read(homebrew)
-        #expect(record?.appNames == ["Receipt.app"])
+        #expect(record?.names == ["Receipt.app"])
         #expect(record?.isExact == true)
     }
 
@@ -98,7 +98,7 @@ import Testing
         let homebrew = try FakeHomebrew([:])
         try homebrew.writeDown("sample", description: #"{"artifacts": [{"app": ["Old.app"]}]}"#, at: "0.9/20260101", receipt: receipt)
         try homebrew.writeDown("sample", description: #"{"artifacts": [{"app": ["Newest.app"]}]}"#, at: "0.8/20260202")
-        #expect(await read(homebrew)?.appNames == ["Newest.app"])
+        #expect(await read(homebrew)?.names == ["Newest.app"])
         // An empty one that is written down on purpose counts too.
         try homebrew.writeDown("sample", description: #"{"artifacts": []}"#, at: "1.0/20260303")
         #expect(await read(homebrew) == AppRecord([], isExact: true))
@@ -107,7 +107,7 @@ import Testing
     @Test func findsItUnderItsOldName() async throws {
         let homebrew = try FakeHomebrew([:])
         try homebrew.writeDown("sample-old", receipt: receipt)
-        #expect(await read(homebrew)?.appNames == ["Receipt.app"])
+        #expect(await read(homebrew)?.names == ["Receipt.app"])
     }
 
     /// Then it is about the newest version, and says so.
@@ -115,7 +115,7 @@ import Testing
         let homebrew = try FakeHomebrew(["info-someone_tools_sample.json": #"{"casks": [{"artifacts": [{"app": ["New.app"]}]}]}"#])
         try homebrew.writeDown("sample", receipt: #"{"uninstall_artifacts": []}"#)
         let record = await read(homebrew)
-        #expect(record?.appNames == ["New.app"])
+        #expect(record?.names == ["New.app"])
         #expect(record?.isExact == false)
     }
 
@@ -135,4 +135,9 @@ extension FakeHomebrew {
         try Data(description.utf8).write(to: casks.appending(path: "\(name).json"))
         if let receipt { try Data(receipt.utf8).write(to: records.appending(path: "INSTALL_RECEIPT.json")) }
     }
+}
+
+extension AppRecord {
+    /// The names of the apps on disk.
+    var names: [String] { parts.filter { $0.type == "app" }.map(\.name) }
 }

@@ -16,6 +16,8 @@ public struct PhasingOutReport: Sendable {
     public let phasingOut: [CatalogItem]
     /// Homebrew has no current information about these, so nobody can say.
     public let unclear: [CatalogItem]
+    /// Those of `unclear` whose source has to be approved first.
+    let unapprovedIDs: Set<CatalogItem.ID>
 
     /// Whether each of them is gone from the official list.
     private let found: [CatalogItem.ID: (item: InstalledItem, isGone: Bool)]
@@ -51,7 +53,7 @@ public struct PhasingOutReport: Sendable {
             let isGone = item.knowledge == .ownCopy(isOfficial: true)
                 && catalog.has(item.id.kind) && catalog.item(item.id) == nil
             guard isGone || item.item.isDisabled || item.item.isDeprecated else {
-                if item.knowledge != .list { unclear.append(item.item) }
+                if item.knowledge != .list || item.source?.needsApproval == true { unclear.append(item.item) }
                 continue
             }
             found[item.id] = (item, isGone)
@@ -65,6 +67,7 @@ public struct PhasingOutReport: Sendable {
         self.unavailable = unavailable
         self.phasingOut = phasingOut
         self.unclear = unclear
+        unapprovedIDs = Set(installed.unapproved.map(\.id))
     }
 }
 

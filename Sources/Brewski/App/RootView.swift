@@ -25,7 +25,8 @@ struct RootView: View {
                 HomebrewProblemBanner(homebrew: homebrew)
                 sectionContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                ActivityArea(queue: changes.queue)
+                slowNote
+                ActivityArea(queue: changes.queue, approver: changes.approver)
             }
             .navigationTitle((navigation.section ?? .browse).title)
         }
@@ -33,9 +34,10 @@ struct RootView: View {
         // With less than 660 beside the sidebar at its widest, macOS 26 and later take the switch in
         // Browse away while someone searches.
         .frame(minWidth: 880, minHeight: 480)
-        .installQuestion(changes.installer, lookAlikes: catalog.lookAlikes)
-        .uninstallQuestion(changes.uninstaller, lookAlikes: lookAlikes)
-        .updateQuestion(changes.updater, changes.updates, lookAlikes: lookAlikes)
+        .installQuestion(changes, lookAlikes: catalog.lookAlikes)
+        .uninstallQuestion(changes, lookAlikes: lookAlikes)
+        .updateQuestion(changes, lookAlikes: lookAlikes)
+        .sourceQuestion(changes.approver)
         .task { await homebrew.refresh() }
         // As soon as Homebrew is found, also when that is later than the start.
         .task(id: homebrew.runner) {
@@ -49,6 +51,17 @@ struct RootView: View {
     /// Also those that only exist among what is installed, for example from an unofficial source.
     private var lookAlikes: Set<CatalogItem.ID> {
         catalog.lookAlikes.union(changes.installed.contents?.lookAlikes ?? [])
+    }
+
+    /// Nearly everything waits for this, so it is said here and not in one section.
+    @ViewBuilder private var slowNote: some View {
+        if changes.installed.isTakingLong {
+            NoteBar(
+                "Homebrew still hasn't said what is installed. Another Homebrew command may be running, or macOS may be "
+                    + "asking something in another window. You can wait, or try again.",
+                isBusy: false,
+                tryAgain: changes.installed.startOver)
+        }
     }
 
     @ViewBuilder private var sectionContent: some View {
