@@ -28,7 +28,7 @@ public struct JobReport: Hashable, Sendable {
         case .couldNotStart(let message):
             self.init(
                 "Homebrew couldn't be started: \(message).",
-                advice: "Quit Brewski and open it again. Then it looks for Homebrew anew.")
+                advice: "Brewski is looking for Homebrew again. Give it a moment, then try once more.")
         }
     }
 
