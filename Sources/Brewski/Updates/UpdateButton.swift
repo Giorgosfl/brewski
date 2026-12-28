@@ -59,7 +59,7 @@ struct UpdateArea: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .busy, .nothingNewer, .noHomebrew, .unknown:
-                // `InstallArea` and `UninstallArea` say what is going on.
+                // Something else on the page says what is going on.
                 EmptyView()
             }
         }

@@ -1,65 +1,58 @@
 import BrewskiCore
 import SwiftUI
 
-/// Puts the list, search and details together. The parts live in their own folders;
-/// this file only connects them.
+/// Decides which page of Browse is shown. The pages live in their own folders; this file only
+/// connects them.
 struct BrowseView: View {
     let catalog: CatalogStore
     let changes: Changes
-    let search: SearchModel
     let navigation: Navigation
 
+    /// The row that was opened last, so it can be found back.
     @ViewState private var selection: CatalogItem.ID?
+    @Environment(\.accessibilityReduceMotion) private var reducesMotion
+
+    private var search: SearchModel { navigation.search }
+    private var history: BrowseHistory { navigation.browse }
 
     var body: some View {
-        HSplitView {
-            listSide
-                .frame(minWidth: 280, idealWidth: 360, maxWidth: 480, maxHeight: .infinity)
-            ItemDetailView(
-                item: selection.flatMap(catalog.item),
-                showsToken: selection.map(catalog.lookAlikes.contains) ?? false,
-                installed: selection.flatMap(changes.installed.item),
-                changes: changes
-            )
-                .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
-                // Extra room goes to the details, so the divider stays put when content changes.
-                .layoutPriority(1)
+        let item: CatalogItem? = if case .item(let id) = history.page { catalog.item(id) } else { nil }
+        let opened = item?.id
+        ZStack(alignment: .topLeading) {
+            // Stays while an item is open, so it is where it was on the way back.
+            behind(isActive: opened == nil)
+                .opacity(opened == nil ? 1 : 0)
+                .allowsHitTesting(opened == nil)
+                .disabled(opened != nil)
+                .accessibilityHidden(opened != nil)
+            if let item {
+                ItemPage(
+                    item: item,
+                    installed: changes.installed.item(item.id),
+                    guide: catalog.guide,
+                    catalog: catalog,
+                    changes: changes
+                )
+                .id(item.id)
+                .transition(reducesMotion ? .opacity : .opacity.combined(with: .offset(y: 10)))
+            }
         }
-        .browseSearch(search)
+        .animation(.easeOut(duration: reducesMotion ? 0.15 : 0.25), value: opened)
         // Runs again, cancelling the previous run, whenever the text, filter or catalog changes.
         .task(id: SearchModel.Input(text: search.text, filter: search.filter, revision: catalog.revision)) {
             await search.run(over: catalog.items)
-            guard !Task.isCancelled else { return }
-            closeDetailsIfNotListed()
-        }
-        // Something elsewhere asked for a page, maybe before this view was there.
-        .onChange(of: navigation.requested, initial: true) { _, requested in
-            guard let requested else { return }
-            selection = requested
-            navigation.requested = nil
         }
     }
 
-    /// The details belong to the highlighted row, so they close when a search or filter hides it.
-    private func closeDetailsIfNotListed() {
-        if let selection, search.isHiding(selection) { self.selection = nil }
-    }
-
-    @ViewBuilder private var listSide: some View {
-        if let results = search.results, results.isEmpty, !catalog.items.isEmpty {
-            NoResultsView(search: search)
-                .frame(maxHeight: .infinity)
-                // The reason may be that something couldn't be loaded, so offer Try Again here too.
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    CatalogNote(catalog: catalog)
-                }
+    @ViewBuilder private func behind(isActive: Bool) -> some View {
+        if catalog.items.isEmpty {
+            FirstLoadPage(catalog: catalog)
+        } else if history.pageBehind == .home {
+            HomePage(catalog: catalog, changes: changes, navigation: navigation)
         } else {
-            CatalogListView(
-                catalog: catalog,
-                items: search.results ?? [],
-                changes: changes,
-                selection: $selection
-            )
+            ListPage(
+                page: history.pageBehind, isActive: isActive, catalog: catalog, changes: changes, navigation: navigation,
+                link: navigation.list, selection: $selection)
         }
     }
 }

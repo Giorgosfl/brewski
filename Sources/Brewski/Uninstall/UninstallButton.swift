@@ -7,9 +7,10 @@ struct UninstallButton: View {
     let uninstaller: Uninstaller
     /// Adds Homebrew's own name to what is read out, for items that share theirs with another.
     var showsToken = false
+    var title = "Uninstall"
 
     var body: some View {
-        Button("Uninstall") { uninstaller.ask(about: item.id) }
+        Button(title) { uninstaller.ask(about: item.id) }
             .accessibilityLabel(showsToken ? "Uninstall \(item.displayName), \(item.token)" : "Uninstall \(item.displayName)")
             .help("Uninstall \(item.displayName)")
             // Rows are reused. A press that began on one item must not count for another.
@@ -34,7 +35,7 @@ struct UninstallArea: View {
                 Button("Try Again") { changes.installed.startRefresh() }
             }
         case .busy, .notInstalled, .noHomebrew, .unknown(isChecking: true):
-            // `InstallArea` shows what is happening, and the banner above that there is no Homebrew.
+            // Shown elsewhere, as is that there is no Homebrew.
             EmptyView()
         }
     }

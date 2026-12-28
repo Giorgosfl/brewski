@@ -41,6 +41,12 @@ public final class InstalledStore {
         }
     }
 
+    /// Where something is on this Mac. `nil` without Homebrew.
+    public func whereabouts(of item: InstalledItem) async -> AppPlaces.Whereabouts? {
+        guard let runner = runner() else { return nil }
+        return await AppPlaces.whereabouts(of: item, using: runner)
+    }
+
     public func state(of id: CatalogItem.ID) -> InstalledState {
         guard let contents else { return .unknown }
         return contents.item(id).map(InstalledState.installed) ?? .notInstalled

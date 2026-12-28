@@ -16,10 +16,29 @@ struct HeaderBackground: View {
                     glow(shades.depth, at: .bottomLeading, width: 0.6, height: 1.2, end: 0.66, in: place.size)
                     glow(shades.glow, at: .topTrailing, width: 0.75, height: 1.3, end: 0.64, in: place.size)
                 }
+                .overlay { if let grain = Self.grain { Image(decorative: grain, scale: 1).resizable(resizingMode: .tile) } }
                 .clipped()
         }
         .accessibilityHidden(true)
     }
+
+    /// Two neighbouring colours are so close that the steps between them show as stripes. This makes every
+    /// pixel a hair lighter or darker, too little to see, and breaks them up.
+    private static let grain: CGImage? = {
+        let side = 256
+        var random = SystemRandomNumberGenerator()
+        // Black or white (grey is multiplied by its own opacity), and hardly there.
+        let pixels = (0..<side * side).flatMap { _ in
+            let alpha = UInt8.random(in: 0...2, using: &random)
+            return [Bool.random(using: &random) ? alpha : 0, alpha]
+        }
+        guard let data = CGDataProvider(data: Data(pixels) as CFData) else { return nil }
+        return CGImage(
+            width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 16, bytesPerRow: side * 2,
+            space: CGColorSpace(name: CGColorSpace.genericGrayGamma2_2)!,
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data, decode: nil,
+            shouldInterpolate: false, intent: .defaultIntent)
+    }()
 
     /// A soft spot in a corner that reaches this far across and down.
     private func glow(

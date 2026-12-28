@@ -15,17 +15,19 @@ struct LookButton: ButtonStyle {
     }
 
     enum Size {
-        case row, sheet, header
+        /// `small` is for beside the first of several lines.
+        case small, row, sheet, header
 
         fileprivate var height: CGFloat {
             switch self {
+            case .small: 22
             case .row: 30
             case .sheet: 34
             case .header: 40
             }
         }
-        fileprivate var padding: CGFloat { height / 2 + (self == .header ? 2 : 1) }
-        fileprivate var fontSize: CGFloat { self == .header ? 14.5 : 13 }
+        fileprivate var padding: CGFloat { self == .small ? 9 : height / 2 + (self == .header ? 2 : 1) }
+        fileprivate var fontSize: CGFloat { self == .header ? 14.5 : self == .small ? 12 : 13 }
     }
 
     let role: Role

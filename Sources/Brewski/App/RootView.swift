@@ -1,39 +1,50 @@
 import BrewskiCore
 import SwiftUI
 
-/// The window: sidebar on the left, the chosen section on the right.
+/// The window. The chosen section fills all of it, and the sidebar floats on top, so that the colour of
+/// a page runs on underneath.
 struct RootView: View {
     let homebrew: HomebrewModel
     let catalog: CatalogStore
-    let search: SearchModel
+    let navigation: Navigation
     let changes: Changes
 
-    @ViewState private var navigation = Navigation()
+    /// Where what isn't meant to run on underneath the sidebar starts.
+    private let besideSidebar = Look.Space.sidebar + 2 * Look.Space.edge
 
     var body: some View {
-        NavigationSplitView {
-            List(AppSection.allCases, selection: $navigation.section) { section in
-                Label(section.title, systemImage: section.symbol)
-                    .badge(section == .updates ? changes.updates.count : 0)
-            }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 220)
-            .safeAreaInset(edge: .bottom) {
-                HomebrewStatusView(homebrew: homebrew)
-            }
-        } detail: {
+        ZStack(alignment: .topLeading) {
             VStack(spacing: 0) {
-                HomebrewProblemBanner(homebrew: homebrew)
                 sectionContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                slowNote
-                ActivityArea(queue: changes.queue, approver: changes.approver)
+                Group {
+                    slowNote
+                    ActivityArea(queue: changes.queue, approver: changes.approver)
+                }
+                .padding(.leading, besideSidebar)
             }
-            .navigationTitle((navigation.section ?? .browse).title)
+            Sidebar(navigation: navigation, changes: changes, homebrew: homebrew)
+            if navigation.section == .browse { BrowseBar(navigation: navigation) }
         }
-        .environment(\.openPage, OpenPage(catalog: catalog, search: search, navigation: navigation))
-        // With less than 660 beside the sidebar at its widest, macOS 26 and later take the switch in
-        // Browse away while someone searches.
-        .frame(minWidth: 880, minHeight: 480)
+        .background(Look.background)
+        // The window has a title bar without anything in it but the three buttons. Content goes up to
+        // the edge.
+        .ignoresSafeArea()
+        .toolbar {
+            // Keeps the title bar equally high in every section, so the three buttons stay in place, and what
+            // a section adds on the right.
+            if #available(macOS 26, *) {
+                ToolbarItem { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+                    .sharedBackgroundVisibility(.hidden)
+                ToolbarSpacer(.flexible)
+            } else {
+                ToolbarItem { Spacer() }
+            }
+        }
+        .toolbarBackground(.hidden, for: .windowToolbar)
+        .foregroundStyle(Look.text)
+        .environment(\.openPage, OpenPage(catalog: catalog, navigation: navigation))
+        .frame(minWidth: Look.smallestWindow.width, minHeight: Look.smallestWindow.height)
         .installQuestion(changes, lookAlikes: catalog.lookAlikes)
         .uninstallQuestion(changes, lookAlikes: lookAlikes)
         .updateQuestion(changes, lookAlikes: lookAlikes)
@@ -44,8 +55,17 @@ struct RootView: View {
             await changes.installed.refresh()
             changes.checkForUpdatesIfDue()
         }
-        // Loaded here, not in Browse, so changing section doesn't interrupt it.
-        .task { await catalog.load() }
+        .task(id: changes.installed.contents) {
+            guard let runner = homebrew.runner, let contents = changes.installed.contents else { return }
+            await AppIcons.shared.find(contents.items, using: runner)
+        }
+        // Loaded here, not in Browse, so changing section doesn't interrupt it. Again as soon as there
+        // is a connection.
+        .task(id: Connection.shared.isOffline) {
+            async let catalog: Void = catalog.load()
+            async let popular: Void = self.catalog.popular.refresh()
+            _ = await (catalog, popular)
+        }
     }
 
     /// Also those that only exist among what is installed, for example from an unofficial source.
@@ -65,15 +85,33 @@ struct RootView: View {
     }
 
     @ViewBuilder private var sectionContent: some View {
-        switch navigation.section ?? .browse {
+        switch navigation.section {
         case .browse:
-            BrowseView(catalog: catalog, changes: changes, search: search, navigation: navigation)
+            VStack(spacing: 0) {
+                BrowseView(catalog: catalog, changes: changes, navigation: navigation)
+                // Below, because the page itself goes up to the top edge.
+                HomebrewProblemBanner(homebrew: homebrew).padding(.leading, besideSidebar)
+            }
         case .installed:
-            InstalledView(changes: changes, catalog: catalog, homebrew: homebrew)
+            section { InstalledView(changes: changes, catalog: catalog, homebrew: homebrew) }
         case .updates:
-            UpdatesView(changes: changes, catalog: catalog, homebrew: homebrew)
+            section { UpdatesView(changes: changes, catalog: catalog, homebrew: homebrew) }
         case .health:
-            HealthView(changes: changes, catalog: catalog, homebrew: homebrew)
+            section { HealthView(changes: changes, catalog: catalog, homebrew: homebrew) }
         }
+    }
+
+    /// A section that doesn't know about the floating parts, and gets a place of its own beside them.
+    private func section(@ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(navigation.section.title)
+                .look(.pageTitle)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.leading, 20)
+                .frame(height: Look.Space.top - 4)
+            HomebrewProblemBanner(homebrew: homebrew)
+            content().frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(.leading, besideSidebar)
     }
 }

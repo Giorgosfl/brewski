@@ -109,6 +109,10 @@ struct DetailGroup<Content: View>: View {
 
 struct DetailLine<Value: View>: View {
     let title: String
+    /// `false` if there is a button in it, which has to stay one for VoiceOver.
+    var isOneElement = true
+    /// What VoiceOver says after the title. Text that can be selected doesn't say it by itself.
+    var spoken: String?
     @ViewBuilder let value: Value
 
     var body: some View {
@@ -120,15 +124,30 @@ struct DetailLine<Value: View>: View {
         .look(.body)
         .padding(.vertical, 6)
         .frame(minHeight: 42)
-        .accessibilityElement(children: .combine)
+        .modifier(DetailSpeech(title: title, spoken: spoken, isOneElement: isOneElement))
     }
 }
 
-extension DetailLine where Value == Text {
+private struct DetailSpeech: ViewModifier {
+    let title: String
+    let spoken: String?
+    let isOneElement: Bool
+
+    func body(content: Content) -> some View {
+        if let spoken {
+            content.accessibilityElement(children: .ignore).accessibilityLabel("\(title): \(spoken)")
+                .accessibilityAddTraits(.isStaticText)
+        } else {
+            content.accessibilityElement(children: isOneElement ? .combine : .contain)
+        }
+    }
+}
+
+extension DetailLine where Value == AnyView {
     /// - Parameter isCode: For versions and names as Homebrew writes them.
     init(_ title: String, _ value: String, isCode: Bool = false) {
-        self.init(title: title) {
-            Text(value).font(isCode ? .system(size: 13, weight: .medium, design: .monospaced) : nil)
+        self.init(title: title, spoken: value) {
+            AnyView(Text(value).font(isCode ? .system(size: 13, weight: .medium, design: .monospaced) : nil).textSelection(.enabled))
         }
     }
 }

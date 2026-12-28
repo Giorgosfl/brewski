@@ -1,9 +1,17 @@
 import BrewskiCore
 import SwiftUI
 
-/// One line in the list. Every row has the same three lines, so all are equally high.
+/// One line in a list. All rows are equally high, whatever they are for.
 struct CatalogRow: View {
     static let height: CGFloat = 60
+    static let iconSize: CGFloat = 40
+    /// From the edge of the row to what is in it. The colour under the pointer fills this too.
+    static let inset: CGFloat = 12
+    /// Kind and version only get columns of their own in rows at least this wide.
+    static let columnsFrom: CGFloat = 660
+    static let kindWidth: CGFloat = 132
+    static let versionWidth: CGFloat = 112
+    static let statusWidth: CGFloat = 100
 
     /// What the list is for. Decides which version a row shows, and which button.
     enum Purpose { case browse, installed, updates, securityProblems, notChecked, phasingOut }
@@ -15,47 +23,97 @@ struct CatalogRow: View {
     var installed: InstalledItem?
     var purpose = Purpose.browse
     let changes: Changes
+    /// Opens its page, for VoiceOver. A click is for the table.
+    var open: (() -> Void)?
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: item.kind.symbol)
-                .font(.title2)
-                .foregroundStyle(.secondary)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 8) {
-                    Text(item.displayName)
-                        .fontWeight(.medium)
-                        // Read out as one, with the button or mark after it as something apart.
-                        .accessibilityLabel([item.displayName, summary, lastLine].joined(separator: ", "))
-                    // Beside the name only, so the other lines keep their room.
-                    Spacer(minLength: 0)
-                    status
+        GeometryReader { place in
+            HStack(spacing: 13) {
+                ItemIcon(item, size: Self.iconSize)
+                if purpose == .browse {
+                    browseContent(hasColumns: place.size.width - 2 * Self.inset >= Self.columnsFrom)
+                } else {
+                    otherContent
                 }
-                .frame(height: 20)
-                Group {
-                    Text(summary)
-                        .font(.callout)
-                    Text(lastLine)
-                        .font(.caption)
-                }
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
             }
             .lineLimit(1)
+            .padding(.horizontal, Self.inset)
+            .frame(width: place.size.width, height: place.size.height)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .overlay(alignment: .bottom) {
-            Divider().padding(.leading, 38)
-        }
+        .overlay(alignment: .bottom) { Hairline().padding(.horizontal, Self.inset) }
+        .foregroundStyle(Look.text)
+        .buttonStyle(.look())
         .accessibilityElement(children: .contain)
+    }
+
+    private var name: some View {
+        Text(item.displayName).look(.rowName(isTool: item.kind == .commandLineTool))
+    }
+
+    private func browseContent(hasColumns: Bool) -> some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                name
+                HStack(spacing: 0) {
+                    Text(hasColumns ? summary : "\(item.kind.title) · \(summary)")
+                    if showsToken {
+                        // Never cut off, because it is what tells this one from the others.
+                        Text(" · \(Text(item.token).font(.system(size: 12.5, design: .monospaced)))").layoutPriority(1)
+                    }
+                }
+                .look(.description)
+                .foregroundStyle(Look.secondText)
+            }
+            // Read out as one, with the button or mark after it as something apart.
+            .accessibilityElement()
+            .accessibilityLabel(
+                [item.displayName, summary, item.kind.title, showsToken ? "name in Homebrew: \(item.token)" : nil, version]
+                    .compactMap(\.self).joined(separator: ", "))
+            .accessibilityAddTraits(open == nil ? .isStaticText : .isButton)
+            .accessibilityHint(open == nil ? "" : "Opens its page")
+            .accessibilityAction { open?() }
+            Spacer(minLength: 12)
+            if hasColumns {
+                Text(item.kind.title)
+                    .look(.description)
+                    .frame(width: Self.kindWidth, alignment: .leading)
+                    .foregroundStyle(Look.secondText)
+                    .accessibilityHidden(true)
+                Text(version ?? "")
+                    .look(.version)
+                    .frame(width: Self.versionWidth, alignment: .trailing)
+                    .foregroundStyle(Look.secondText)
+                    .accessibilityHidden(true)
+                status.frame(width: Self.statusWidth + 8, alignment: .trailing)
+            } else {
+                status
+            }
+        }
+    }
+
+    /// In the narrower lists of the other sections, with a third line for what matters there.
+    private var otherContent: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 8) {
+                name.accessibilityLabel([item.displayName, summary, lastLine].joined(separator: ", "))
+                // Beside the name only, so the other lines keep their room.
+                Spacer(minLength: 0)
+                status.buttonStyle(.look(.quiet, .small)).layoutPriority(1)
+            }
+            .frame(height: 20)
+            Group {
+                Text(summary).font(.system(size: 12.5))
+                Text(lastLine).font(.system(size: 11.5))
+            }
+            .foregroundStyle(Look.secondText)
+            .accessibilityHidden(true)
+        }
     }
 
     /// Worked out from the item every time, so a reused row can't show what belongs to another.
     @ViewBuilder private var status: some View {
         switch purpose {
-        case .browse: browseStatus
+        case .browse: ItemStatus(item: item, showsToken: showsToken, changes: changes)
         case .installed: installedStatus
         case .updates: updateStatus
         case .securityProblems: securityStatus
@@ -102,19 +160,6 @@ struct CatalogRow: View {
         case .nothingNewer:
             if changes.updater.result(of: item.id)?.isUpdated == true { ItemMark.updated }
         // The banner above and the note below the list say it.
-        case .noHomebrew, .unknown: EmptyView()
-        }
-    }
-
-    @ViewBuilder private var browseStatus: some View {
-        switch changes.installer.state(of: item) {
-        case .available:
-            InstallButton(item: item, installer: changes.installer, showsToken: showsToken)
-                .controlSize(.small)
-        case .busy(let activity): BusyMark(activity: activity).font(.caption.weight(.medium))
-        case .installed: ItemMark.installed
-        case .discontinued: ItemMark.unavailable
-        // The banner above and the note below the list say it. Never look like "not installed".
         case .noHomebrew, .unknown: EmptyView()
         }
     }

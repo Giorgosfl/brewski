@@ -13,6 +13,9 @@ public struct CatalogGuide: Sendable {
     private var editions: [CatalogItem.ID: [CatalogItem.ID]] = [:]
     private var sameName: [String: [CatalogItem.ID]] = [:]
     private var families: [CatalogItem.ID: [CatalogItem.ID]] = [:]
+    /// Everything that has the same name as something else, of either kind. Their name in Homebrew tells
+    /// them apart.
+    public private(set) var sharedNames: Set<CatalogItem.ID> = []
 
     /// Knows nothing yet.
     public init() {
@@ -36,6 +39,7 @@ public struct CatalogGuide: Sendable {
         editions = editions.filter { $0.value.count > 1 }
         sameName = sameName.filter { $0.value.count > 1 }
         families = families.filter { $0.value.count > 3 }
+        sharedNames = Set(sameName.values.joined())
     }
 
     /// By name.

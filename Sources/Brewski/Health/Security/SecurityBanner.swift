@@ -9,18 +9,16 @@ struct SecurityBanner: View {
 
     var body: some View {
         if let report = security.report, let problem = report.problem(of: id) {
-            Label {
+            NoteBox(tone: problem.worst >= .high ? .bad : .warning, symbol: "exclamationmark.octagon") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
-                        Text(problem.countText).fontWeight(.medium)
+                        Text(problem.countText).bold()
                         SeverityBadge(severity: problem.worst)
                     }
                     Text("\(problem.advice(security.fixes(for: problem))) Health has the details.")
-                    Text("Found by the security check \(report.date.inWords).").foregroundStyle(.secondary)
+                    Text("Found by the security check \(report.date.inWords).").foregroundStyle(Look.secondText)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "exclamationmark.shield.fill").foregroundStyle(.orange)
             }
             .accessibilityElement(children: .combine)
         }

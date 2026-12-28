@@ -6,6 +6,9 @@ import Observation
 final class CatalogStore {
     private(set) var contents = CatalogContents()
     private(set) var isLoading = false
+    /// How the items belong together. Comes a moment after the items themselves.
+    private(set) var guide = CatalogGuide()
+    let popular = PopularStore()
 
     @ObservationIgnored private let loader: CatalogLoader
     @ObservationIgnored private var loading: Task<Void, Never>?
@@ -31,11 +34,21 @@ final class CatalogStore {
             isLoading = true
             for await contents in loader.load(from: contents) {
                 self.contents = contents
+                await updateGuide()
             }
             isLoading = false
             loading = nil
         }
         loading = task
         await task.value
+    }
+
+    private func updateGuide() async {
+        guard guide.revision != contents.revision else { return }
+        guide = await Self.guide(to: contents)
+    }
+
+    @concurrent private nonisolated static func guide(to contents: CatalogContents) async -> CatalogGuide {
+        CatalogGuide(contents)
     }
 }

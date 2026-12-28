@@ -56,7 +56,7 @@ enum TextLook {
         }
     }
 
-    private static func titleSize(_ length: Int) -> CGFloat {
+    static func titleSize(_ length: Int) -> CGFloat {
         switch length {
         case ...12: 54
         case ...20: 44
