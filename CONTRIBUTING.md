@@ -160,13 +160,37 @@ BREWSKI_BREW_PATHS=/some/folder/brew BREWSKI_FAKE_BREW=/some/folder/brew scripts
 
 **Whether an update helps** is `SecurityFix`. It says yes only if that is certain from the version numbers in `fixed_versions`. A fix in 3.1.8 doesn't have to be in 3.2.0, which may have come out earlier, so then the answer is "not known". `ReleaseNumber.comesAfter` has the rule. Commits in that list are never shown as versions.
 
-To add something else to Health, add a case to `HealthArea` and a view to `HealthView`. The switch between them appears by itself. The lists are a `CatalogTable` whose sections have their own `purpose`, so only the rows on screen are made.
-
 To try it, put a `vulns.txt` in a folder as in [What is installed](#what-is-installed). A word in `vulns-case` makes the whole scan slow or go wrong. The top of `scripts/fake-brew` explains both.
+
+## What is being phased out
+
+`PhasingOutStore` is in `Sources/BrewskiCore/PhasingOut/`, the views are in `Sources/Brewski/Health/PhasingOut/`. Views get it as `changes.phasingOut`. It asks Homebrew nothing: everything is in what is installed and in the catalog.
+
+- **`report` is `nil` while what is installed isn't known.** Never show "nothing found" then, or after a read that failed.
+- **`NoticeWording` has all the words** about something deprecated or disabled: a title, the reason, the dates and the replacement. Every place that shows them uses it.
+- **Dates:** something deprecated can have a `disable_date` that is still to come. That is what Homebrew plans, and it is in `Notice.plannedEnd`. Without one, Homebrew usually waits 12 months, and the text says that this is an estimate. Once that day has passed it isn't mentioned any more.
+- **Gone from Homebrew's list** counts as unavailable, but only if it is certain: Homebrew itself reads it from the copy kept with the install (`InstalledItem.knowledge`), that copy says it came from the official list, and it isn't in our catalog either. Anything Homebrew has no current information about is named as unclear.
+- What needs something is `entry(_:)?.neededBy`. With anything in there, Health offers no Uninstall button.
+
+**To open the details page of something** from anywhere in the window, use `@Environment(\.openPage)` and call `openPage?(id)`. It goes to Browse, clears a search or filter that would hide the item, selects it and scrolls to it. It is `nil` in sheets and in rows. `SuggestedReplacement` says whether there is a page to open, and `ItemNotice` is the finished warning with that button.
+
+To try it, put things with `deprecated`, `disabled` and the fields next to those in the `installed.json` of a folder as in [What is installed](#what-is-installed).
+
+## Adding something to Health
+
+Add a case to `HealthArea` and a view to `HealthView`. The switch between the areas appears by itself. The lists are a `CatalogTable` whose sections have their own `purpose`, so only the rows on screen are made. These parts are for every area:
+
+| | |
+| --- | --- |
+| `InstalledUnknownView` | For when nobody knows what is installed. Say what can't be told without it. |
+| `HealthDetailHeader` | The top of a details page: name, kind, a badge and the version that is here. |
+| `BadgeLabel` | A badge, always with a symbol and a word. |
+
+**Health has no number in the sidebar, on purpose.** What is being phased out can stay for months with nothing to do, so the number would never go away. Security problems are only known after someone looked, so no number would seem to say that all is well.
 
 ## Changing something
 
-`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed, what is outdated and the known security problems, the `Installer`, the `Uninstaller` and the `Updater`. A new kind of change gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
+`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed, what is outdated, the known security problems, what is being phased out, the `Installer`, the `Uninstaller` and the `Updater`. A new kind of change gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
 
 These parts are meant for every kind of change. The logic is in `Sources/BrewskiCore/Changes/`, the views are in `Sources/Brewski/Changes/`:
 
