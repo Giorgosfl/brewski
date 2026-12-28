@@ -61,6 +61,26 @@
 #     maybe:<name>       the same, but in the end that turns out not to be needed
 # Every real update is added to `upgrades` and every (un)pin to `pins`, if those files are there.
 # While there is a file `upgrade-hold-<name>`, updating that one waits.
+#
+# Looking for security problems works there too, without the internet. Every tool in `installed.json`
+# is checked and has none, unless a line in `vulns.txt` says otherwise:
+#   finding <name> <id> <severity or -> <versions with the fix, with commas, or -> [summary]
+#   patched <name> <id>  Homebrew has solved it with a patch of its own
+#   skipped <name>       can't be looked up
+#   untrusted <name>, unreadable <name>, strange <name>
+#                        left out, for these reasons. The last one is a reason nobody has seen before
+#   newest <name>        its newest version was looked up, not the one that is here
+#   forgotten <name>     left out without a word
+# A word in `vulns-case` makes the whole scan go another way:
+#   slow                 takes a minute and then works. For cancelling
+#   silent, offline, breaks
+#                        fails without an answer: without a word, or in that way
+#   cut-off              the answer stops halfway
+#   missing-field        the answer isn't complete
+#   late-failure         a full answer without problems, but it says that it failed
+#   too-old              a Homebrew that can't do this yet
+# Every scan is added to `scans`, if that file is there. While there is a file `vulns-hold`, it waits
+# with its answer already fixed.
 set -u
 here="$(dirname "$0")"
 
@@ -623,6 +643,77 @@ pin() {
     installed "$1" "$2" "$3"
 }
 
+# vulns --json. Like Homebrew it fails if it found something, or couldn't look at something.
+vulns() {
+    if [[ "$*" != --json ]]; then echo "Error: invalid option: $*" >&2; exit 1; fi
+    if [[ -e "$here/scans" ]]; then echo vulns >>"$here/scans"; fi
+    local how answer status
+    how="$(cat "$here/vulns-case" 2>/dev/null)"
+    case "$how" in
+        silent) exit 1 ;;
+        offline)
+            echo "Error: OSV API request to https://api.osv.dev/v1/querybatch failed (curl exit 6): curl: (6) Could not resolve host: api.osv.dev" >&2
+            exit 1 ;;
+        breaks) echo "Error: something nobody has seen before" >&2; exit 1 ;;
+        too-old) echo "Error: Unknown command: brew vulns" >&2; exit 1 ;;
+        slow)
+            trap 'exit 130' INT
+            for ((step = 1; step <= 120; step++)); do sleep 0.5; done ;;
+    esac
+    answer="$(/usr/bin/perl -MJSON::PP -e '
+        my ($file, $words) = @ARGV;
+        open(my $in, "<", $file) or die "Error: nothing to read\n";
+        my $here = decode_json(do { local $/; <$in> });
+        my (%how, %open, %patched);
+        if (open(my $lines, "<", $words)) {
+            while (<$lines>) {
+                my ($what, $name, $id, $severity, $fixed, $summary) = split(" ", $_, 6);
+                next unless defined $name;
+                chomp($summary) if defined $summary;
+                my $problem = { id => $id, severity => ($severity // "-") eq "-" ? "UNKNOWN" : $severity,
+                    summary => $summary, aliases => [],
+                    fixed_versions => [($fixed // "-") eq "-" ? () : split(",", $fixed)] };
+                if ($what eq "finding") { push @{$open{$name}}, $problem }
+                elsif ($what eq "patched") { push @{$patched{$name}}, $problem }
+                else { $how{$name} = $what }
+            }
+        }
+        my %reasons = (untrusted => "untrusted_tap", unreadable => "resolution_error", strange => "phase_of_the_moon");
+        my (@findings, @skipped, @newest, %unscanned);
+        my $checked = 0;
+        for my $item (@{$here->{formulae}}) {
+            my $name = $item->{full_name} // $item->{name};
+            my $how = $how{$name} // "";
+            next if $how eq "forgotten";
+            if ($how eq "skipped") { push @skipped, $name; next }
+            if ($reasons{$how}) { $unscanned{$item->{name}} = $reasons{$how}; next }
+            $checked++;
+            push @newest, $name if $how eq "newest";
+            next unless $open{$name} || $patched{$name};
+            my $version = $item->{linked_keg} // $item->{installed}[-1]{version};
+            $version =~ s/_\d+$//;
+            push @findings, { formula => $name, version => $version, tag => "v$version",
+                repo_url => "https://example.com/$name",
+                vulnerabilities => $open{$name} // [], patched => $patched{$name} // [] };
+        }
+        my $complete = !@skipped && !@newest && !%unscanned;
+        print JSON::PP->new->pretty->canonical->encode({ findings => \@findings, skipped_formulae => \@skipped,
+            checked => $checked, complete => $complete ? JSON::PP::true : JSON::PP::false,
+            outdated_without_sbom => \@newest, unscanned_formulae => \%unscanned });
+        exit((grep { @{$_->{vulnerabilities}} } @findings) || @newest || %unscanned ? 1 : 0);
+    ' "$here/installed.json" "$here/vulns.txt")"
+    status=$?
+    while [[ -e "$here/vulns-hold" ]]; do sleep 0.05; done
+    case "$how" in
+        cut-off) printf '%s' "${answer:0:$((${#answer} / 2))}"; exit 1 ;;
+        missing-field) printf '%s\n' "${answer/skipped_formulae/something_else}"; exit $status ;;
+        late-failure) printf '%s\n' "$answer"; echo "Error: something nobody has seen before" >&2; exit 1 ;;
+    esac
+    printf '%s\n' "$answer"
+    if [[ $status != 0 ]]; then echo "Warning: this was not the whole story" >&2; fi
+    exit $status
+}
+
 # What is known about the newest versions of apps. info_of_apps <name>...
 info_of_apps() {
     local name entries=()
@@ -702,6 +793,9 @@ case "${1:-}" in
         upgrade "$@" ;;
     pin | unpin)
         pin "$@" ;;
+    vulns)
+        shift
+        vulns "$@" ;;
     # Changes what is installed to what is in another folder. becomes <folder> [exit code]
     becomes)
         echo "==> Changing what is installed"
