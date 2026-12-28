@@ -30,12 +30,17 @@ struct LookSwitch: ToggleStyle {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(Still())
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
             }
         }
     }
+}
+
+/// As it is, also when disabled. `.plain` makes the words paler too.
+private struct Still: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }
 
 extension ToggleStyle where Self == LookSwitch {
