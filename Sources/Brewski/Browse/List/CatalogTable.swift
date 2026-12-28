@@ -171,6 +171,8 @@ struct CatalogTable: NSViewRepresentable {
                 self.hadFocus = false
             } else {
                 self.hadFocus = hadFocus || self.hadFocus
+                // Or macOS hands it to the search box, as if someone wants to type there.
+                if hadFocus { table.window?.makeFirstResponder(nil) }
             }
         }
 
@@ -187,7 +189,7 @@ struct CatalogTable: NSViewRepresentable {
 
         private func tellLetter() {
             guard let link else { return }
-            let row = table.row(at: NSPoint(x: 0, y: max(0, table.visibleRect.minY + 1)))
+            let row = table.row(at: NSPoint(x: 0, y: max(0, top + 1)))
             let letter = row >= 0 ? item(at: row).map(ListLink.letter) : nil
             let taken = (table.enclosingScrollView?.frame.width ?? 0) - (table.enclosingScrollView?.contentView.frame.width ?? 0)
             // Not in the middle of an update of the views around it.
@@ -254,9 +256,12 @@ struct CatalogTable: NSViewRepresentable {
             return nil
         }
 
+        /// How far it is scrolled. Not from `visibleRect`: that is empty while a page lies over the list.
+        private var top: CGFloat { table.enclosingScrollView?.contentView.bounds.minY ?? 0 }
+
         /// The item at the top of the window, and how far it is scrolled out of view.
         private var topRow: (id: CatalogItem.ID, offset: CGFloat)? {
-            let top = table.visibleRect.minY
+            let top = top
             var row = table.row(at: NSPoint(x: 0, y: top))
             guard top > 0, row >= 0 else { return nil }
             if title(at: row) != nil { row += 1 }

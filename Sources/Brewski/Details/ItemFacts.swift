@@ -86,7 +86,7 @@ struct ItemFacts: View {
         if let installed {
             DetailLine(title: "Updates", isOneElement: false) {
                 HStack(spacing: 12) {
-                    Text(installed.isHeld ? "Held at this version" : installed.updatesItself ? "By itself" : "With Brewski")
+                    Text(howItUpdates(installed))
                     if installed.version != nil {
                         HoldButton(installed: installed, updater: changes.updater).buttonStyle(.look())
                     }
@@ -99,6 +99,12 @@ struct ItemFacts: View {
         if let homepage = item.webPage {
             DetailLine(title: "Homepage") { HomepageLink(url: homepage) }
         }
+    }
+
+    private func howItUpdates(_ installed: InstalledItem) -> String {
+        if installed.isHeld { return "Held at this version" }
+        if installed.updatesItself { return "By itself" }
+        return installed.source?.needsApproval == true ? "Not while its source isn't approved" : "With Brewski"
     }
 
     private func hasNumber(_ version: String?) -> Bool { version != nil && version != "latest" }

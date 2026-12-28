@@ -10,11 +10,10 @@ struct SourceArea: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if source.needsApproval {
-                Label("From an unofficial source that isn't approved", systemImage: "hand.raised.fill")
-                    .fontWeight(.medium)
+                Text("From an unofficial source that isn't approved").bold()
             }
             Text("\(source.item.source.text), an unofficial source").textSelection(.enabled)
-            Text(source.explanation).foregroundStyle(.secondary)
+            Text(source.explanation).foregroundStyle(Look.secondText)
             if source.needsApproval {
                 LookAtSourceButton(source: source, approver: approver).padding(.top, 4)
             } else if let text = source.withdrawalText {
@@ -22,7 +21,7 @@ struct SourceArea: View {
                     Button("Withdraw Approval") { approver.withdraw(source) }
                         .disabled(!approver.canWithdraw(source))
                         .accessibilityLabel("Withdraw the approval of \(source.approval == .wholeSource ? source.item.source.text : source.item.name)")
-                    Text(text).foregroundStyle(.secondary)
+                    Text(text).foregroundStyle(Look.secondText)
                 }
                 .padding(.top, 4)
             }
