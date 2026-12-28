@@ -29,7 +29,7 @@ struct RootView: View {
             .navigationTitle((section ?? .browse).title)
         }
         .frame(minWidth: 860, minHeight: 480)
-        .installQuestion(changes.installer)
+        .installQuestion(changes.installer, lookAlikes: catalog.lookAlikes)
         .task { await homebrew.refresh() }
         // As soon as Homebrew is found, also when that is later than the start.
         .task(id: homebrew.runner) { await changes.installed.refresh() }

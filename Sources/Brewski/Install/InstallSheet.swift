@@ -3,9 +3,11 @@ import SwiftUI
 
 extension View {
     /// Shows the question whether to install something, whenever `installer` has one.
-    func installQuestion(_ installer: Installer) -> some View {
+    /// - Parameter lookAlikes: Items that share their name with another. Those get Homebrew's own
+    ///   name too, so nobody says yes to the wrong one.
+    func installQuestion(_ installer: Installer, lookAlikes: Set<CatalogItem.ID>) -> some View {
         sheet(item: Binding(get: { installer.check }, set: { if $0 == nil { installer.cancel() } })) { check in
-            InstallSheet(check: check, installer: installer)
+            InstallSheet(check: check, installer: installer, showsToken: lookAlikes.contains(check.item.id))
         }
     }
 }
@@ -13,6 +15,7 @@ extension View {
 private struct InstallSheet: View {
     let check: InstallCheck
     let installer: Installer
+    let showsToken: Bool
 
     private var item: CatalogItem { check.item }
 
@@ -49,7 +52,7 @@ private struct InstallSheet: View {
                 Text("Looking up what comes along…")
             }
         case .plan(let plan, let remarks):
-            facts(plan)
+            facts(version: plan.version, download: plan.downloadText)
             notice
             ForEach(plan.consequences(for: item.displayName), id: \.self) { paragraph($0) }
             if !plan.extras.isEmpty || !plan.updates.isEmpty {
@@ -63,6 +66,7 @@ private struct InstallSheet: View {
                 HomebrewWords(words: remarks.warnings)
             }
         case .unclear(let words):
+            facts()
             notice
             paragraph("Brewski couldn't make out what comes along. Read what Homebrew says before you decide:")
             HomebrewWords(words: words)
@@ -77,8 +81,8 @@ private struct InstallSheet: View {
         }
     }
 
-    private func facts(_ plan: InstallPlan) -> some View {
-        Text([item.kind.title, plan.version ?? item.friendlyVersion, plan.downloadText]
+    private func facts(version: String? = nil, download: String? = nil) -> some View {
+        Text([item.kind.title, showsToken ? item.token : nil, version ?? item.friendlyVersion, download]
             .compactMap(\.self).joined(separator: " · "))
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
