@@ -97,4 +97,9 @@ extension BrewOutput {
         }
         return lines.last { !$0.allSatisfy(\.isWhitespace) }
     }
+
+    /// `mainError` as a sentence, for when Brewski has no words of its own.
+    var quote: String {
+        "Homebrew says: “\(mainError ?? "nothing at all")”."
+    }
 }

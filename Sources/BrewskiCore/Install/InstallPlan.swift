@@ -69,7 +69,7 @@ public enum InstallAnswer: Sendable {
             return
         case .failed, .cancelled:
             let report = BrewProblem(in: words).map { JobReport($0.explanation, advice: $0.advice) }
-                ?? JobReport("Homebrew says: “\(words.mainError ?? "nothing at all")”")
+                ?? JobReport(words.quote)
             self = .failed(report, words)
             return
         }

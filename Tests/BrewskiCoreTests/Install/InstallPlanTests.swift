@@ -156,7 +156,7 @@ import Testing
             Issue.record("should have failed")
             return
         }
-        #expect(report.message == "Homebrew says: “it broke”")
+        #expect(report.message == "Homebrew says: “it broke”.")
         #expect(words.lines == ["Warning: hm", "Error: it broke"])
     }
 

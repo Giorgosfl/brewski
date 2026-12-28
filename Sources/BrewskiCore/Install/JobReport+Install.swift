@@ -29,7 +29,7 @@ extension JobReport {
         case .failed:
             let problem = BrewProblem(in: result.output)
             let reason = problem?.explanation
-                ?? "Homebrew says: “\(result.output.mainError ?? "nothing at all")”"
+                ?? result.output.quote
             if isInstalled == true {
                 sentences = [isHere, "But not everything went well.", reason]
             } else {

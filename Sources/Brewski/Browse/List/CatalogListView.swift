@@ -8,8 +8,10 @@ import SwiftUI
 struct CatalogListView: View {
     let catalog: CatalogStore
     let items: [CatalogItem]
-    let installed: InstalledStore
+    let changes: Changes
     @Binding var selection: CatalogItem.ID?
+
+    private var installed: InstalledStore { changes.installed }
 
     var body: some View {
         if !catalog.items.isEmpty {
@@ -17,6 +19,7 @@ struct CatalogListView: View {
                 sections: [.init(items: items)],
                 lookAlikes: catalog.lookAlikes,
                 installed: installed.contents,
+                changes: changes,
                 place: .startsOver(unlessChanged: catalog.revision),
                 selection: $selection
             )

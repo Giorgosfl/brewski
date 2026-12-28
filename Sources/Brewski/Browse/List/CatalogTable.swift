@@ -30,13 +30,15 @@ struct CatalogTable: NSViewRepresentable {
     /// To mark what is installed. `nil` while that isn't known.
     let installed: InstalledContents?
     var showsInstalledVersion = false
+    /// Rows look up here what is happening to their item, and update by themselves when it changes.
+    let changes: Changes
     let place: Place
     @Binding var selection: CatalogItem.ID?
 
     func makeCoordinator() -> Coordinator {
         sections.contains { $0.title != nil }
-            ? TitledCoordinator(selection: $selection)
-            : Coordinator(selection: $selection)
+            ? TitledCoordinator(selection: $selection, changes: changes)
+            : Coordinator(selection: $selection, changes: changes)
     }
 
     func makeNSView(context: Context) -> NSScrollView {
@@ -69,6 +71,7 @@ struct CatalogTable: NSViewRepresentable {
         let table = NSTableView()
         var selection: Binding<CatalogItem.ID?>
 
+        private let changes: Changes
         private var sections: [Section] = []
         private var lookAlikes: Set<CatalogItem.ID> = []
         private var installed: InstalledContents?
@@ -77,8 +80,9 @@ struct CatalogTable: NSViewRepresentable {
         /// The table also reports selections made from code. Those aren't the person's choice.
         private var isUpdating = false
 
-        init(selection: Binding<CatalogItem.ID?>) {
+        init(selection: Binding<CatalogItem.ID?>, changes: Changes) {
             self.selection = selection
+            self.changes = changes
         }
 
         func show(_ new: CatalogTable) {
@@ -196,7 +200,8 @@ struct CatalogTable: NSViewRepresentable {
                 item: item,
                 showsToken: lookAlikes.contains(item.id),
                 installed: installed?.item(item.id),
-                showsInstalledVersion: showsInstalledVersion
+                showsInstalledVersion: showsInstalledVersion,
+                changes: changes
             )
         }
 
@@ -290,6 +295,7 @@ private final class CatalogCell: NSTableCellView {
         let showsToken: Bool
         let installed: InstalledItem?
         let showsInstalledVersion: Bool
+        let changes: Changes
         var isHighlighted = false
 
         var body: some View {
@@ -297,7 +303,8 @@ private final class CatalogCell: NSTableCellView {
                 item: item,
                 showsToken: showsToken,
                 installed: installed,
-                showsInstalledVersion: showsInstalledVersion
+                showsInstalledVersion: showsInstalledVersion,
+                changes: changes
             )
                 .environment(\.backgroundProminence, isHighlighted ? .increased : .standard)
         }

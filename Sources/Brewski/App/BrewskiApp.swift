@@ -4,17 +4,15 @@ import SwiftUI
 @main
 struct BrewskiApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
-    @ViewState private var catalog = CatalogStore(provider: HomebrewCatalog())
     @ViewState private var search = SearchModel()
 
     var body: some Scene {
         Window("Brewski", id: "main") {
             RootView(
                 homebrew: delegate.homebrew,
-                catalog: catalog,
-                installed: delegate.installed,
+                catalog: delegate.catalog,
                 search: search,
-                queue: delegate.queue
+                changes: delegate.changes
             )
         }
         .defaultSize(width: 1080, height: 700)
