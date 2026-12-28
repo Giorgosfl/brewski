@@ -34,6 +34,8 @@ private struct UpdateSheet: View {
         }
     }
 
+    private var copyTitle: String { "Update \(name ?? "everything")" }
+
     private var title: String {
         switch check.answer {
         case nil:
@@ -79,26 +81,26 @@ private struct UpdateSheet: View {
             let sections = sections(of: plan)
             if !sections.isEmpty { PartList(sections: sections) }
             if warnings.isEmpty {
-                WordsOnDemand(words: words)
+                WordsOnDemand(title: copyTitle, words: words)
             } else {
                 paragraph("Homebrew also says:")
-                HomebrewWords(words: warnings)
+                HomebrewWords(title: copyTitle, words: warnings)
             }
         case .nothingToUpdate(let words):
             paragraph("Homebrew found nothing newer after all.")
-            WordsOnDemand(words: words)
+            WordsOnDemand(title: copyTitle, words: words)
         case .unclear(let words):
             paragraph("Brewski couldn't make out what would change, so it won't update this. Homebrew says:")
-            HomebrewWords(words: words)
+            HomebrewWords(title: copyTitle, words: words)
             nothingChanged
         case .failed(let report, let words):
             paragraph(report.message)
             if let advice = report.advice { paragraph(advice) }
-            RemedyButton(remedy: report.remedy, approver: changes.approver, close: updater.cancel) { [updater, check] in
+            RemedyButton(remedy: report.remedy, close: updater.cancel) { [updater, check] in
                 if check.isAll { updater.askAboutAll() } else { check.items.first.map { updater.ask(about: $0.id) } }
             }
             nothingChanged
-            WordsOnDemand(words: words)
+            WordsOnDemand(title: copyTitle, report: report, words: words)
         }
     }
 
@@ -131,7 +133,7 @@ private struct UpdateSheet: View {
                         symbol: $0.item.kind.symbol,
                         title: $0.item.displayName,
                         detail: $0.report.message,
-                        help: [$0.report.message, $0.report.advice].compactMap(\.self).joined(separator: " ")
+                        help: $0.report.text
                     )
                 }
             ),

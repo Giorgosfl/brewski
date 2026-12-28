@@ -8,7 +8,7 @@ extension View {
     func installQuestion(_ changes: Changes, lookAlikes: Set<CatalogItem.ID>) -> some View {
         let installer = changes.installer
         return sheet(item: Binding(get: { installer.check }, set: { if $0 == nil { installer.cancel() } })) { check in
-            InstallSheet(check: check, installer: installer, approver: changes.approver, showsToken: lookAlikes.contains(check.item.id))
+            InstallSheet(check: check, installer: installer, showsToken: lookAlikes.contains(check.item.id))
         }
     }
 }
@@ -16,7 +16,6 @@ extension View {
 private struct InstallSheet: View {
     let check: InstallCheck
     let installer: Installer
-    let approver: SourceApprover
     let showsToken: Bool
 
     private var item: CatalogItem { check.item }
@@ -34,6 +33,8 @@ private struct InstallSheet: View {
             if !isLooking { AccessibilityNotification.Announcement(announcement).post() }
         }
     }
+
+    private var copyTitle: String { "Install \(item.displayName)" }
 
     private var title: String {
         switch check.answer {
@@ -74,24 +75,24 @@ private struct InstallSheet: View {
             }
             if !remarks.warnings.isEmpty {
                 paragraph("Homebrew also says:")
-                HomebrewWords(words: remarks.warnings)
+                HomebrewWords(title: copyTitle, words: remarks.warnings)
             }
         case .unclear(let words):
             facts()
             notice
             paragraph("Brewski couldn't make out what comes along. Read what Homebrew says before you decide:")
-            HomebrewWords(words: words)
+            HomebrewWords(title: copyTitle, words: words)
         case .nothingToInstall(let words):
             paragraph("Homebrew found nothing to do for \(item.displayName). It is probably on this Mac already.")
-            if !words.isEmpty { WordsOnDemand(words: words) }
+            if !words.isEmpty { WordsOnDemand(title: copyTitle, words: words) }
         case .failed(let report, let words):
             paragraph(report.message)
             if let advice = report.advice { paragraph(advice) }
-            RemedyButton(remedy: report.remedy, approver: approver, close: installer.cancel) { [installer, item] in
+            RemedyButton(remedy: report.remedy, close: installer.cancel) { [installer, item] in
                 installer.ask(about: item)
             }
             paragraph("Nothing was changed.").foregroundStyle(.secondary)
-            WordsOnDemand(words: words)
+            WordsOnDemand(title: copyTitle, report: report, words: words)
         }
     }
 

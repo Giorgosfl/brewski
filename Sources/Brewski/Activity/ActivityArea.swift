@@ -4,7 +4,6 @@ import SwiftUI
 /// What `brew` is doing, at the bottom of the window. Takes no space until something has run.
 struct ActivityArea: View {
     let queue: BrewQueue
-    let approver: SourceApprover
 
     @ViewState private var showsDetails = false
     /// The job chosen in the list. Without a choice the output follows whatever is running.
@@ -14,7 +13,7 @@ struct ActivityArea: View {
         if let latest {
             VStack(spacing: 0) {
                 Divider()
-                ActivitySummary(queue: queue, approver: approver, job: latest, showsDetails: $showsDetails)
+                ActivitySummary(queue: queue, job: latest, showsDetails: $showsDetails)
                 if showsDetails {
                     Divider()
                     HStack(spacing: 0) {
@@ -28,6 +27,14 @@ struct ActivityArea: View {
                                 Divider()
                             }
                             JobOutput(job: shown(latest))
+                            if !shown(latest).output.isEmpty || shown(latest).outcome?.isProblem == true {
+                                Divider()
+                                CopyButton { [job = shown(latest)] in CopyableWords(job) }
+                                    .id(shown(latest).id)
+                                    .controlSize(.small)
+                                    .frame(maxWidth: .infinity, alignment: .trailing)
+                                    .padding(6)
+                            }
                         }
                     }
                     .frame(height: 220)
@@ -52,7 +59,6 @@ struct ActivityArea: View {
 /// The line that is always there while something runs, and afterwards until it is closed.
 private struct ActivitySummary: View {
     let queue: BrewQueue
-    let approver: SourceApprover
     let job: BrewJob
     @Binding var showsDetails: Bool
 
@@ -86,7 +92,7 @@ private struct ActivitySummary: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            RemedyButton(remedy: job.report?.remedy, approver: approver) { [job] in job.askAgain() }
+            RemedyButton(remedy: job.report?.remedy, goOn: { [job] in job.askAgain() })
                 .id(job.id)
             if job.canRetry {
                 Button("Try Again") { job.askAgain() }
@@ -143,7 +149,7 @@ private struct ReportText: View {
     let report: JobReport
 
     var body: some View {
-        Text([report.message, report.advice].compactMap(\.self).joined(separator: " "))
+        Text(report.text)
             .font(.callout)
             .foregroundStyle(.secondary)
             // No `fixedSize` here: the window works out its smallest size with hardly any width, where this would

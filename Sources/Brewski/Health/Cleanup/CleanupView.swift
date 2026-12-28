@@ -72,7 +72,17 @@ struct CleanupView: View {
                         .accessibilityLabel(kind == .tools ? "Uninstall tools nothing needs any more" : "Clean up old versions and downloads")
                         .help("Shows what goes and asks first")
                 }
-            case .nothing, .unclear, .failed, .noHomebrew: EmptyView()
+            case .unclear, .failed:
+                switch cleaner.answers[kind] {
+                case .failed(let report, let words):
+                    // This is the page it would lead to.
+                    if report.remedy != .cleanUp { RemedyButton(remedy: report.remedy) }
+                    CopyButton { CopyableWords(kind.title, report: report, commands: words.commands, output: words) }
+                case .unclear(let words):
+                    CopyButton { CopyableWords(kind.title, report: nil, commands: words.commands, output: words) }
+                case .plan, nil: EmptyView()
+                }
+            case .nothing, .noHomebrew: EmptyView()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -87,7 +97,7 @@ struct CleanupView: View {
         case .unclear:
             "Brewski can't make out what would go, so it doesn't offer to remove anything. Homebrew's own words are in the list."
         case .failed(let report, _):
-            [report.message, report.advice].compactMap(\.self).joined(separator: " ")
+            report.text
         }
     }
 
@@ -96,11 +106,15 @@ struct CleanupView: View {
             Image(systemName: result.outcome.symbol)
                 .foregroundStyle(result.outcome.tint)
                 .accessibilityHidden(true)
-            Text([result.report.message, result.report.advice].compactMap(\.self).joined(separator: " "))
+            Text(result.report.text)
                 .textSelection(.enabled)
             if !result.removed.isEmpty || !result.left.isEmpty {
                 Button("Show List") { shownResult = ShownResult(result: result) }
                     .help("Shows everything that was removed")
+            }
+            if let trouble = result.trouble {
+                RemedyButton(remedy: trouble.report.remedy)
+                TroubleDetailsButton(title: result.kind.title, trouble: trouble)
             }
             Button("Close") { cleaner.clearResult(of: result.kind) }
         }

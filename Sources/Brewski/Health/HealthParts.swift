@@ -50,14 +50,10 @@ struct InstalledUnknownView: View {
                 systemImage: "exclamationmark.triangle",
                 description: Text("Homebrew isn't responding. \(consequence)")
             )
-        } else if changes.installed.problem != nil, !changes.installed.isRefreshing {
-            ContentUnavailableView {
-                Label("Couldn't check what is installed", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text(consequence)
-            } actions: {
-                Button("Try Again") { changes.installed.startRefresh() }
-            }
+        } else if let problem = changes.installed.problem, !changes.installed.isRefreshing {
+            TroubleView(
+                title: "Couldn't check what is installed", consequence: consequence, trouble: problem,
+                tryAgain: { changes.installed.startRefresh() })
         } else {
             ProgressView("Looking at what is installed…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

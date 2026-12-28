@@ -37,8 +37,13 @@ struct UpdateArea: View {
             Label {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("The last update didn't work").fontWeight(.medium)
-                    Text([failure.report.message, failure.report.advice].compactMap(\.self).joined(separator: " "))
+                    Text(failure.report.text)
                         .textSelection(.enabled)
+                    HStack {
+                        RemedyButton(remedy: failure.report.remedy)
+                        TroubleDetailsButton(title: "Update \(item.displayName)", trouble: failure.trouble)
+                    }
+                    .controlSize(.small)
                 }
                 .fixedSize(horizontal: false, vertical: true)
             } icon: {

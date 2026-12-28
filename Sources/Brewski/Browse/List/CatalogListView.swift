@@ -40,7 +40,7 @@ struct CatalogListView: View {
             ContentUnavailableView {
                 Label("Couldn't get the list", systemImage: "wifi.exclamationmark")
             } description: {
-                Text("Check your internet connection, then try again.")
+                Text(catalog.contents.trouble?.report.text ?? "Check your internet connection, then try again.")
             } actions: {
                 Button("Try Again") {
                     Task { await catalog.load() }

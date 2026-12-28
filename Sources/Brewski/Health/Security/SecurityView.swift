@@ -57,7 +57,7 @@ struct SecurityView: View {
         } description: {
             VStack(spacing: 10) {
                 if let problem = security.problem {
-                    Text(words(of: problem)).foregroundStyle(.primary).textSelection(.enabled)
+                    Text(problem.report.text).foregroundStyle(.primary).textSelection(.enabled)
                     Text("Nothing is known yet about security problems in what you have installed.")
                 } else {
                     Text("Homebrew can look up whether your command-line tools have known security problems.")
@@ -66,9 +66,15 @@ struct SecurityView: View {
             }
             .frame(maxWidth: 520)
         } actions: {
-            Button(security.problem == nil ? "Check for Security Problems" : "Try Again", action: security.scan)
-                .buttonStyle(.borderedProminent)
-                .disabled(!security.canScan)
+            HStack {
+                Button(security.problem == nil ? "Check for Security Problems" : "Try Again", action: security.scan)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!security.canScan)
+                if let problem = security.problem {
+                    RemedyButton(remedy: problem.report.remedy)
+                    TroubleDetailsButton(title: "Check for security problems", trouble: problem)
+                }
+            }
         }
     }
 
@@ -176,22 +182,14 @@ struct SecurityView: View {
 
     @ViewBuilder private func note(_ report: SecurityReport) -> some View {
         if let problem = security.problem {
-            NoteBar(
-                "The new check didn't work, so this is still the result from \(report.date.inWords). \(words(of: problem))",
-                isBusy: !security.canScan,
-                tryAgain: security.scan
-            )
-        } else if changes.installed.problem != nil {
-            NoteBar(
-                "Couldn't check what is installed just now. This may be out of date.",
-                isBusy: changes.installed.isRefreshing
-            ) {
-                changes.installed.startRefresh()
-            }
+            TroubleNote(
+                consequence: "The new check didn't work, so this is still the result from \(report.date.inWords).",
+                title: "Check for security problems", trouble: problem, isBusy: !security.canScan, tryAgain: security.scan)
+        } else if let problem = changes.installed.problem {
+            TroubleNote(
+                consequence: "Couldn't check what is installed just now. This may be out of date.",
+                title: "Check what is installed", trouble: problem, isBusy: changes.installed.isRefreshing,
+                tryAgain: { changes.installed.startRefresh() })
         }
-    }
-
-    private func words(of problem: SecurityScanProblem) -> String {
-        [problem.report.message, problem.report.advice].compactMap(\.self).joined(separator: " ")
     }
 }

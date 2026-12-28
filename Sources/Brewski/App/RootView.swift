@@ -26,7 +26,7 @@ struct RootView: View {
                 sectionContent
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 slowNote
-                ActivityArea(queue: changes.queue, approver: changes.approver)
+                ActivityArea(queue: changes.queue)
             }
             .navigationTitle((navigation.section ?? .browse).title)
         }
@@ -38,6 +38,7 @@ struct RootView: View {
         .uninstallQuestion(changes, lookAlikes: lookAlikes)
         .updateQuestion(changes, lookAlikes: lookAlikes)
         .sourceQuestion(changes.approver)
+        .environment(\.troubleHelp, TroubleHelp(homebrew: homebrew, changes: changes, navigation: navigation))
         .task { await homebrew.refresh() }
         // As soon as Homebrew is found, also when that is later than the start.
         .task(id: homebrew.runner) {

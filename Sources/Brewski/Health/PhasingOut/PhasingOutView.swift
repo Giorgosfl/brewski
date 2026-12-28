@@ -141,15 +141,16 @@ struct PhasingOutView: View {
 
     @ViewBuilder private func note(_ report: PhasingOutReport) -> some View {
         if !isCurrent {
-            NoteBar(
-                "Couldn't check what is installed just now. This may be out of date.",
-                isBusy: installed.isRefreshing
-            ) {
-                installed.startRefresh()
-            }
+            TroubleNote(
+                consequence: "Couldn't check what is installed just now. This may be out of date.",
+                title: "Check what is installed", trouble: installed.problem, isBusy: installed.isRefreshing,
+                tryAgain: { installed.startRefresh() })
         } else if !report.unclear.isEmpty, !catalog.contents.missingKinds.isEmpty {
             // With the list, it may turn out what became of them.
-            NoteBar("Couldn't get Homebrew's official list, so this may not be complete.", isBusy: catalog.isLoading) {
+            TroubleNote(
+                consequence: "Couldn't get Homebrew's official list, so this may not be complete.",
+                title: "Get the list of apps and tools", trouble: catalog.contents.trouble, isBusy: catalog.isLoading
+            ) {
                 Task { await catalog.load() }
             }
         }

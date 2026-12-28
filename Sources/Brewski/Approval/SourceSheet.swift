@@ -60,7 +60,8 @@ private struct SourceSheet: View {
             paragraph(report.message)
             if let advice = report.advice { paragraph(advice) }
             paragraph("Nothing was changed.").foregroundStyle(.secondary)
-            if !words.isEmpty { WordsOnDemand(words: words) }
+            RemedyButton(remedy: report.remedy, close: approver.cancel)
+            WordsOnDemand(title: "Approve \(check.item.fullName)", report: report, words: words)
         }
     }
 

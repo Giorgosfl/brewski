@@ -51,9 +51,9 @@ struct UpdatesView: View {
                 note
             }
         } else if let problem = updates.readProblem, !changes.installed.isRefreshing {
-            unavailable(problem.report.message)
-        } else if changes.installed.problem != nil, !changes.installed.isRefreshing {
-            unavailable("Homebrew didn't give a usable answer.")
+            unavailable(problem)
+        } else if let problem = changes.installed.problem, !changes.installed.isRefreshing {
+            unavailable(problem)
         } else if case .notWorking = homebrew.status {
             ContentUnavailableView(
                 "Couldn't look for updates",
@@ -66,14 +66,8 @@ struct UpdatesView: View {
         }
     }
 
-    private func unavailable(_ reason: String) -> some View {
-        ContentUnavailableView {
-            Label("Couldn't look for updates", systemImage: "exclamationmark.triangle")
-        } description: {
-            Text(reason)
-        } actions: {
-            Button("Try Again") { changes.installed.startRefresh() }
-        }
+    private func unavailable(_ problem: Trouble) -> some View {
+        TroubleView(title: "Couldn't look for updates", trouble: problem, tryAgain: { changes.installed.startRefresh() })
     }
 
     // MARK: Above the list
@@ -210,19 +204,14 @@ struct UpdatesView: View {
 
     @ViewBuilder private var note: some View {
         if let problem = updates.checkProblem {
-            NoteBar(
-                "Couldn't check for updates. This list may be out of date. "
-                    + [problem.report.message, problem.report.advice].compactMap(\.self).joined(separator: " "),
-                isBusy: !updates.canCheck,
-                tryAgain: check
-            )
-        } else if updates.readProblem != nil || changes.installed.problem != nil {
-            NoteBar(
-                "Couldn't look at what is out of date just now. This list may not be right.",
-                isBusy: changes.installed.isRefreshing
-            ) {
-                changes.installed.startRefresh()
-            }
+            TroubleNote(
+                consequence: "Couldn't check for updates. This list may be out of date.",
+                title: "Check for updates", trouble: problem, isBusy: !updates.canCheck, tryAgain: check)
+        } else if let problem = updates.readProblem ?? changes.installed.problem {
+            TroubleNote(
+                consequence: "Couldn't look at what is out of date just now. This list may not be right.",
+                title: "Look at what is out of date", trouble: problem, isBusy: changes.installed.isRefreshing,
+                tryAgain: { changes.installed.startRefresh() })
         }
     }
 }

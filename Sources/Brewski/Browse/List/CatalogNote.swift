@@ -8,7 +8,7 @@ struct CatalogNote: View {
 
     var body: some View {
         if let message {
-            NoteBar(message, isBusy: catalog.isLoading) {
+            TroubleNote(consequence: message, title: "Get the list of apps and tools", trouble: catalog.contents.trouble, isBusy: catalog.isLoading) {
                 Task { await catalog.load() }
             }
         }

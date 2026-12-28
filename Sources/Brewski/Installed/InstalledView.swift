@@ -47,16 +47,9 @@ struct InstalledView: View {
                 list(of: contents)
             }
         } else if let problem = installed.problem, !installed.isRefreshing {
-            ContentUnavailableView {
-                Label("Couldn't check what is installed", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text("Homebrew didn't give a usable answer. What you have installed is still there.")
-                if let details = problem.details {
-                    Text(verbatim: details).font(.caption).textSelection(.enabled)
-                }
-            } actions: {
-                Button("Try Again") { installed.startRefresh() }
-            }
+            TroubleView(
+                title: "Couldn't check what is installed", consequence: "What you have installed is still there.",
+                trouble: problem, tryAgain: { installed.startRefresh() })
         } else if case .notWorking = homebrew.status {
             ContentUnavailableView(
                 "Couldn't check what is installed",
@@ -144,13 +137,10 @@ struct InstalledView: View {
     }
 
     @ViewBuilder private var problemNote: some View {
-        if installed.problem != nil {
-            NoteBar(
-                "Couldn't check what is installed just now. This list may be out of date.",
-                isBusy: installed.isRefreshing
-            ) {
-                installed.startRefresh()
-            }
+        if let problem = installed.problem {
+            TroubleNote(
+                consequence: "Couldn't check what is installed just now. This list may be out of date.",
+                title: "Check what is installed", trouble: problem, isBusy: installed.isRefreshing, tryAgain: { installed.startRefresh() })
         }
     }
 }
