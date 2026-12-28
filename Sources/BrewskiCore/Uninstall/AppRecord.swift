@@ -15,6 +15,8 @@ public struct AppRecord: Hashable, Sendable {
     public let dataSteps: [RemovalStep]
     /// `false` if this is about the newest version and not about the one that is installed.
     public let isExact: Bool
+    /// Homebrew closes it before it does anything, also for an update. After that it opens it again.
+    let isQuitFirst: Bool
 
     public struct Part: Hashable, Sendable {
         /// Homebrew's word for what it is, for example `app`, `binary` or `font`.
@@ -132,6 +134,10 @@ extension AppRecord {
         self.steps = steps
         self.dataSteps = dataSteps
         self.isExact = isExact
+        isQuitFirst = artifacts.contains { artifact in
+            guard let value = artifact["uninstall"] else { return false }
+            return (value.list ?? [value]).contains { $0["quit"] != nil }
+        }
     }
 
     /// Reads what is in `uninstall` or `zap`: a list with objects such as `{"trash": ["~/a", "~/b"]}`.

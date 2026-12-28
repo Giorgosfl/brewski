@@ -76,6 +76,7 @@ extension InstalledItem {
             versions: versions,
             isHeld: isHeld,
             isExtra: isExtra,
+            updatesItself: updatesItself,
             oldNames: oldNames
         )
     }

@@ -42,6 +42,7 @@ enum CatalogDecoding {
         case disableReplacementFormula = "disable_replacement_formula"
         // Only in what `brew info --installed` says.
         case installed, pinned, oldnames
+        case autoUpdates = "auto_updates"
         case fullName = "full_name"
         case fullToken = "full_token"
         case oldTokens = "old_tokens"

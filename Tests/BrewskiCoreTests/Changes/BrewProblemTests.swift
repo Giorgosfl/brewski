@@ -26,6 +26,16 @@ import Testing
         ("because they are required by a, b@2 and c, which are currently installed.", .neededBy(["a", "b@2", "c"])),
         ("because it is required to build x, which is currently installed.", .neededBy(["x"])),
         ("Error: someone/tools/x is pinned. You must unpin it to uninstall.", .held),
+        ("Error: Not upgrading 1 pinned package:", .held),
+        (
+            "Error: You must `brew unpin a b@2` as installing x requires the latest version of pinned dependencies.",
+            .needsHeld(["a", "b@2"])
+        ),
+        ("These casks can't be upgraded because they require manual installation: x", .manualInstaller),
+        ("Error: x: It seems the App source '/Applications/X.app' is not there.", .appMissing(path: "/Applications/X.app")),
+        ("Error: A `brew upgrade` process has already locked /opt/homebrew/Cellar/x.", .homebrewBusy),
+        ("Error: Another `brew update` process is already running.", .homebrewBusy),
+        ("fatal: unable to access 'https://example.com/x/': Could not resolve host: example.com", .noConnection),
         ("Error: No such keg: /opt/homebrew/Cellar/x", .notInstalled),
         ("Error: Cask 'x' is not installed.", .notInstalled),
         (

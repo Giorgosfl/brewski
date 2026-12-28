@@ -14,6 +14,8 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
     /// Came along because something else needs it. When Homebrew doesn't say, this is `false`,
     /// and for apps it never does.
     public let isExtra: Bool
+    /// An app that gets new versions on its own, outside Homebrew.
+    public let updatesItself: Bool
     /// Names it had before.
     let oldNames: [String]
 
@@ -25,6 +27,7 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
         versions: [String] = [],
         isHeld: Bool = false,
         isExtra: Bool = false,
+        updatesItself: Bool = false,
         oldNames: [String] = []
     ) {
         self.item = item
@@ -32,6 +35,7 @@ public struct InstalledItem: Identifiable, Hashable, Sendable {
         self.versions = versions
         self.isHeld = isHeld
         self.isExtra = isExtra
+        self.updatesItself = updatesItself
         self.oldNames = oldNames
     }
 

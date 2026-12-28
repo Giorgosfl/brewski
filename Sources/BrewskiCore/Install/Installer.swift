@@ -91,6 +91,7 @@ public final class Installer {
     private func lookIntoIt() {
         guard let check else { return }
         asking = Task {
+            await queue.routineJobsDone()
             // A job that just ended may have installed it, or some of its extras.
             await installed.catchUp()
             guard !Task.isCancelled else { return }
@@ -112,11 +113,4 @@ public struct InstallCheck: Identifiable, Sendable {
     public internal(set) var answer: InstallAnswer?
     /// The Homebrew that was asked is also the one that does it.
     let runner: BrewRunner
-}
-
-extension InstalledContents {
-    fileprivate func has(_ part: ChangePart) -> Bool {
-        let kinds = part.kind.map { [$0] } ?? CatalogItem.Kind.allCases
-        return kinds.contains { item(named: part.name, kind: $0) != nil }
-    }
 }

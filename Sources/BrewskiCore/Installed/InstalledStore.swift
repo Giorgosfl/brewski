@@ -21,6 +21,7 @@ public final class InstalledStore {
     /// The newest read, as long as it hasn't started.
     @ObservationIgnored private var waiting: Task<Void, Never>?
     @ObservationIgnored private var unfinishedCount = 0
+    @ObservationIgnored private var companions: [@MainActor () async -> Void] = []
 
     /// - Parameter runner: The Homebrew to ask, or `nil` while there is none. Nothing is read then.
     public init(queue: BrewQueue, runner: @escaping @MainActor () -> BrewRunner?) {
@@ -75,7 +76,19 @@ public final class InstalledStore {
         return task
     }
 
+    /// Runs `companion` along with every read, for something else that has to be looked at again at
+    /// the same moments. The read isn't over until it is done.
+    func alongEveryRead(_ companion: @escaping @MainActor () async -> Void) {
+        companions.append(companion)
+    }
+
     private func read() async {
+        let others = companions.map { companion in Task { await companion() } }
+        await readInstalled()
+        for other in others { await other.value }
+    }
+
+    private func readInstalled() async {
         guard let runner = runner() else { return }
         do {
             let latest = try await InstalledReader(runner: runner).read()

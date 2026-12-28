@@ -127,7 +127,7 @@ import Testing
             return
         }
         #expect(report.message.contains("held"))
-        #expect(report.advice?.contains("Release the hold") == true)
+        #expect(report.advice?.contains("Stop holding it") == true)
         guard case .failed(let other, _) = answer([], errors: ["Error: odd"], .failed(exitCode: 1), for: app) else {
             Issue.record("should have failed")
             return

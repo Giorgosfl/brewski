@@ -1,7 +1,6 @@
 import Foundation
 
-/// The answer of `brew install --dry-run`, cut into its parts. `brew upgrade --dry-run` uses the
-/// same headings.
+/// The answer of `brew install --dry-run` or `brew upgrade --dry-run`, cut into its parts.
 ///
 /// Strict on purpose. People decide with this what happens to their Mac, so anything unexpected
 /// makes the whole answer `nil` and not just a part of it. Homebrew's own words are shown then.
@@ -33,10 +32,20 @@ struct DryRun: Equatable {
         let parts: [Part]
     }
 
+    /// Something Homebrew advises against, or no longer offers at all.
+    struct Discontinued: Equatable {
+        let name: String
+        let isDisabled: Bool
+    }
+
     private(set) var sections: [Section] = []
+    /// Things that would get a newer version if they weren't held.
+    private(set) var held: [Part] = []
+    private(set) var discontinued: [Discontinued] = []
     /// Tools that have no ready-made download, so they are built on this Mac.
     private(set) var builtFromSource: [String] = []
 
+    /// Whether nothing would change.
     var isEmpty: Bool { sections.isEmpty && builtFromSource.isEmpty }
 
     func parts(_ verb: Verb, _ subject: Subject) -> [Part] {
@@ -69,18 +78,26 @@ struct DryRun: Equatable {
             return lines.isEmpty
         case .download:
             return true
-        case .change(let verb, let subject, let count):
-            let parts = switch kind {
-            case .commandLineTool:
-                // A line each, with the version.
-                lines.compactMap(Self.part)
-            case .app:
-                // Only names, on one line. So is everything an app needs, tools included.
-                lines.flatMap { $0.split(whereSeparator: \.isWhitespace) }.map { Part(name: String($0)) }
-            }
-            guard parts.count == count, kind == .app || lines.count == count else { return false }
+        case .change(let verb, let subject, let count, let hasVersions):
+            // Installing an app gives only names, on one line. So is everything it needs, tools included.
+            let namesOnly = kind == .app && !hasVersions
+            let parts = namesOnly
+                ? lines.flatMap { $0.split(whereSeparator: \.isWhitespace) }.map { Part(name: String($0)) }
+                : lines.compactMap(Self.part)
+            guard parts.count == count, namesOnly || lines.count == count else { return false }
             sections.append(Section(verb: verb, subject: subject, parts: parts))
             return true
+        case .held(let count):
+            let found = lines.compactMap(Self.part)
+            held += found
+            return found.count == count && lines.count == count
+        case .discontinued(let count):
+            let found = lines.compactMap(Self.discontinued)
+            discontinued += found
+            return found.count == count && lines.count == count
+        case .cleanup:
+            // Old versions of what is updated. The question says that those go.
+            return lines.allSatisfy { $0.hasPrefix("Would remove: ") }
         case .sourceBuilds(let count):
             builtFromSource += lines.map { $0.trimmingCharacters(in: .whitespaces) }
             return lines.count == count
@@ -89,7 +106,8 @@ struct DryRun: Equatable {
 
     /// `name version`, `name old -> new`, either of them followed by `(size)`.
     private static func part(_ line: String) -> Part? {
-        let pattern = /\s*(\S+)\s+([^\s()]+)(?:\s+->\s+([^\s()]+))?(?:\s+\(([0-9.]+\s?[A-Za-z]+)\))?\s*/
+        // The words are for tools that are built from the newest code.
+        let pattern = /\s*(\S+)\s+([^\s()]+)(?:\s+->\s+(latest HEAD|[^\s()]+))?(?:\s+\(([0-9.]+\s?[A-Za-z]+)\))?\s*/
         guard let match = line.wholeMatch(of: pattern) else { return nil }
         return Part(
             name: String(match.1),
@@ -99,8 +117,18 @@ struct DryRun: Equatable {
         )
     }
 
+    /// `name (deprecated)` or `name (disabled)`.
+    private static func discontinued(_ line: String) -> Discontinued? {
+        guard let match = line.wholeMatch(of: /\s*(\S+) \((deprecated|disabled)\)\s*/) else { return nil }
+        return Discontinued(name: String(match.1), isDisabled: match.2 == "disabled")
+    }
+
     private enum Heading {
-        case change(Verb, Subject, count: Int)
+        /// - Parameter hasVersions: Whether each is on a line of its own with its version, also for apps.
+        case change(Verb, Subject, count: Int, hasVersions: Bool)
+        case held(count: Int)
+        case discontinued(count: Int)
+        case cleanup
         case sourceBuilds(count: Int)
         /// Homebrew looking something up. Not part of the answer.
         case download
@@ -108,14 +136,28 @@ struct DryRun: Equatable {
         init?(_ text: Substring) {
             if text.hasPrefix("Downloading ") || text.hasPrefix("Fetching ") {
                 self = .download
+            } else if let match = text.wholeMatch(of: /Would upgrade (\d+) (?:requested )?outdated packages?:?/),
+                      let count = Int(match.1) {
+                // What `upgrade` says. The rest is from `install`, and partly from both.
+                self = .change(.upgrade, .requested, count: count, hasVersions: true)
+            } else if let match = text.wholeMatch(of: /Would upgrade (\d+) dependents?/), let count = Int(match.1) {
+                self = .change(.upgrade, .dependents, count: count, hasVersions: true)
             } else if let match = text.wholeMatch(of: /Would (install|upgrade) (\d+) ([a-z]+)\b.*:/),
                       let verb = Verb(rawValue: String(match.1)), let count = Int(match.2) {
+                let subject: Subject
                 switch match.3 {
-                case "formula", "formulae", "cask", "casks": self = .change(verb, .requested, count: count)
-                case "dependency", "dependencies": self = .change(verb, .dependencies, count: count)
-                case "dependent", "dependents": self = .change(verb, .dependents, count: count)
+                case "formula", "formulae", "cask", "casks": subject = .requested
+                case "dependency", "dependencies": subject = .dependencies
+                case "dependent", "dependents": subject = .dependents
                 default: return nil
                 }
+                self = .change(verb, subject, count: count, hasVersions: false)
+            } else if let match = text.wholeMatch(of: /(\d+) Pinned (?:formulae?|casks?)/), let count = Int(match.1) {
+                self = .held(count: count)
+            } else if let match = text.wholeMatch(of: /(\d+) Deprecated or disabled packages?/), let count = Int(match.1) {
+                self = .discontinued(count: count)
+            } else if text == "Would `brew cleanup`" {
+                self = .cleanup
             } else if let match = text.wholeMatch(of: /(\d+) homebrew\/core formulae? that would build from source/),
                       let count = Int(match.1) {
                 self = .sourceBuilds(count: count)

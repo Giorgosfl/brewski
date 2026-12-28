@@ -85,6 +85,65 @@ import Testing
         #expect(dryRun.builtFromSource == ["sample-get", "sample-ssl"])
     }
 
+    // MARK: Updating
+
+    @Test func updatesOfTools() throws {
+        let dryRun = try #require(read("""
+            ==> Would install 1 dependency:
+            sample-idn 2.3.8
+            ==> Would upgrade 1 dependency:
+            sample-ssl 3.5.9 -> 3.5.10
+            ==> Would upgrade 2 requested outdated packages
+            sample-json 5.5.0 -> 5.6.0 (2.4MB)
+            sample-head HEAD-1a2b3c -> latest HEAD
+            ==> Would upgrade 1 dependent
+            sample-node 26.15.1_2 -> 26.15.1_3 (21.3MB)
+            ==> 1 Pinned formula
+            sample-held 1.0 -> 2.0
+            ==> 2 Deprecated or disabled packages
+            sample-json (deprecated)
+            sample-old (disabled)
+            ==> Would `brew cleanup`
+            Would remove: /opt/homebrew/Cellar/sample-json/5.5.0 (12 files, 1.6MB)
+            """))
+        #expect(dryRun.parts(.upgrade, .requested) == [
+            .init(name: "sample-json", version: "5.6.0", oldVersion: "5.5.0", size: "2.4MB"),
+            .init(name: "sample-head", version: "latest HEAD", oldVersion: "HEAD-1a2b3c"),
+        ])
+        // A difference in the revision only is a real update.
+        #expect(dryRun.parts(.upgrade, .dependents) == [
+            .init(name: "sample-node", version: "26.15.1_3", oldVersion: "26.15.1_2", size: "21.3MB")
+        ])
+        #expect(dryRun.parts(.install, .dependencies).map(\.name) == ["sample-idn"])
+        #expect(dryRun.parts(.upgrade, .dependencies).map(\.name) == ["sample-ssl"])
+        #expect(dryRun.held.map(\.name) == ["sample-held"])
+        #expect(dryRun.discontinued == [
+            .init(name: "sample-json", isDisabled: false), .init(name: "sample-old", isDisabled: true),
+        ])
+    }
+
+    @Test func updatesOfApps() throws {
+        let dryRun = try #require(read("""
+            ==> Would upgrade 1 requested outdated package
+            sample-zip 1.0.0 -> 1.0.1
+            """, about: .app))
+        #expect(dryRun.parts(.upgrade, .requested) == [.init(name: "sample-zip", version: "1.0.1", oldVersion: "1.0.0")])
+    }
+
+    @Test(arguments: [
+        "==> Would upgrade 2 requested outdated packages\nsample-get 1.0 -> 2.0",
+        "==> Would upgrade 1 requested outdated package\nsample-get and more",
+        "==> Would upgrade 1 dependent\nsample-get 1.0 -> 2.0\nsample-tree 1.0 -> 2.0",
+        "==> Would reinstall 1 dependent\nsample-get 1.0",
+        "==> 1 Pinned formula\n",
+        "==> 1 Deprecated or disabled package\nsample-get (replaced)",
+        "==> Would `brew cleanup`\nRemoving: everything",
+    ])
+    func unknownAnswersAboutUpdates(text: String) {
+        #expect(read(text) == nil)
+        #expect(read(text, about: .app) == nil)
+    }
+
     @Test func nothingAtAll() throws {
         #expect(try #require(read("")).isEmpty)
         #expect(try #require(read("\n\n")).isEmpty)

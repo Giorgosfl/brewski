@@ -62,6 +62,7 @@ enum InstalledDecoding {
                 version: version,
                 versions: [version].compactMap(\.self),
                 isHeld: entry.flag(.pinned),
+                updatesItself: entry.flag(.autoUpdates),
                 oldNames: entry.names(.oldTokens)
             )
         }
