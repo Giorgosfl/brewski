@@ -276,7 +276,9 @@ These parts are meant for every kind of change. The logic is in `Sources/Brewski
 | `[String].asList` | "a, b, and c". With more than four, three names and "5 more". |
 | `BrewProblem` | The failures Brewski has words for, each with a next step. See [When something goes wrong](#when-something-goes-wrong). |
 | `JobReport` | What became of a job, in plain words. Give `queue.add` a `report` closure and the activity area shows it. |
-| `ConfirmationSheet` | The question before anything changes. `.confirmRemoval` is for what can't be undone: Return doesn't confirm it. `.close` is for a sheet that asks nothing. |
+| `ConfirmationSheet` | The question before anything changes, with a `SheetMark` for what it is about. Return only confirms `.confirm`. `.confirmRemoval` is for what can't be undone, `.confirmDeliberately` for what someone has to read first, `.close` for a sheet that asks nothing. |
+| `SheetParts.swift` | What goes in such a question: labels, lines, boxes, a checkbox, waiting, and what to do about a problem. |
+| `BrewSteps` | Which step an install or update is at, only from the headings Homebrew really prints. `nil` when they don't say, and then the tube just moves. Never guess. |
 | `WordsOnDemand`, `HomebrewWords` | What Homebrew said, with a Copy button. The first one shows it after a click. |
 | `Trouble` | A problem with something that isn't a job: what to say, and everything Homebrew said. `TroubleNote` shows it below a list, `TroubleView` in the place of one. |
 | `PartList` | The list in such a question, in one or more groups. Takes `ChangePart`s, or any `Row`. Only the rows on screen are made. |

@@ -479,6 +479,7 @@ install() {
     case "$how" in
         slow)
             trap 'echo "One sec, cleaning up..."; sleep 0.3; exit 130' INT
+            echo "==> Pouring $name--1.0.bottle.tar.gz"
             for ((step = 1; step <= 120; step++)); do echo "==> Step $step of 120"; sleep 0.5; done ;;
         password*)
             echo "==> Running installer for $name with \`sudo\` (which may request your password)..."
