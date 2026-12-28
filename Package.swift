@@ -13,6 +13,14 @@ let package = Package(
             dependencies: ["BrewskiCore"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
-        .testTarget(name: "BrewskiCoreTests", dependencies: ["BrewskiCore"]),
+        // Passes the admin password from the app to `sudo`. Depends on nothing, on purpose.
+        .executableTarget(name: "BrewskiAsk"),
+        // Stands in for `sudo`, so the real one is never run in tests. Not part of the app.
+        .executableTarget(name: "PretendSudo", path: "Tests/PretendSudo"),
+        .testTarget(
+            name: "BrewskiCoreTests",
+            // The programs are only started by the tests, but have to be there.
+            dependencies: ["BrewskiCore", "BrewskiAsk", "PretendSudo"]
+        ),
     ]
 )
