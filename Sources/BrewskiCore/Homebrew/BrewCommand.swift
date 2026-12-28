@@ -15,8 +15,10 @@ public struct BrewCommand: Hashable, Sendable {
     }
 
     /// Everything `brew` gets to see.
+    /// - Parameter passwordProgram: What `sudo` runs to get the password. `nil` means that it can't.
     func fullEnvironment(
         for executable: URL,
+        passwordProgram: String? = nil,
         inherited: [String: String] = ProcessInfo.processInfo.environment
     ) -> [String: String] {
         var full = inherited
@@ -44,6 +46,9 @@ public struct BrewCommand: Hashable, Sendable {
         // Last, so nothing can turn these off. Nobody would see Homebrew's own question.
         full["HOMEBREW_NO_ASK"] = "1"
         full["HOMEBREW_NO_COLOR"] = "1"
+        // Only a job that may ask for the password gets one, from `PasswordDesk`. Not anything else,
+        // and not one that was left in the environment of whoever started Brewski.
+        full["SUDO_ASKPASS"] = passwordProgram
         return full
     }
 }

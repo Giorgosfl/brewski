@@ -13,6 +13,7 @@ public final class Installer {
     @ObservationIgnored private let installed: InstalledStore
     @ObservationIgnored private let runner: @MainActor () -> BrewRunner?
     @ObservationIgnored private let lookUp: @MainActor (CatalogItem.ID) -> CatalogItem?
+    @ObservationIgnored private let account: @MainActor () -> Account
     @ObservationIgnored private var asking: Task<Void, Never>?
 
     /// - Parameters:
@@ -22,8 +23,10 @@ public final class Installer {
         queue: BrewQueue,
         installed: InstalledStore,
         runner: @escaping @MainActor () -> BrewRunner?,
-        lookUp: @escaping @MainActor (CatalogItem.ID) -> CatalogItem?
+        lookUp: @escaping @MainActor (CatalogItem.ID) -> CatalogItem?,
+        account: @escaping @MainActor () -> Account = { .current }
     ) {
+        self.account = account
         self.queue = queue
         self.installed = installed
         self.runner = runner
@@ -88,6 +91,15 @@ public final class Installer {
         }
     }
 
+    /// Whether the app itself, or an app that comes along, has to be installed as administrator.
+    private func passwordNeed(of item: CatalogItem, with extras: [ChangePart], _ runner: BrewRunner) async -> PasswordNeed {
+        let apps = (item.kind == .app ? [item.token] : []) + extras.filter { $0.kind == .app }.map(\.name)
+        guard !apps.isEmpty else { return .notKnown }
+        let reading = await runner.read(.info(ofApps: apps))
+        guard reading.outcome == .succeeded, let described = try? AppDescription.all(in: reading.data) else { return .notKnown }
+        return described.contains(where: \.needsPassword) ? .certain : .notKnown
+    }
+
     private func lookIntoIt() {
         guard let check else { return }
         asking = Task {
@@ -97,7 +109,13 @@ public final class Installer {
             guard !Task.isCancelled else { return }
             let reading = await check.runner.read(.install(check.item.id, dryRun: true))
             guard !Task.isCancelled, self.check?.id == check.id else { return }
-            let answer = InstallAnswer(reading, for: check.item, lookUp: lookUp)
+            var answer = InstallAnswer(reading, for: check.item, lookUp: lookUp)
+            if case .plan(var plan, let remarks) = answer {
+                plan.password = await passwordNeed(of: check.item, with: plan.extras, check.runner)
+                guard !Task.isCancelled, self.check?.id == check.id else { return }
+                answer = plan.password.refusal(for: account()).map { .failed($0, BrewOutput(lines: reading.lines.trimmed)) }
+                    ?? .plan(plan, remarks: remarks)
+            }
             self.check?.answer = answer
             // The list must be out of date, or there would have been no button.
             if case .nothingToInstall = answer { installed.startRefresh() }

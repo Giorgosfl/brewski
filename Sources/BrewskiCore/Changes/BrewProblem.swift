@@ -5,8 +5,12 @@ import Foundation
 /// To add one: a case, a rule in `rules`, and its words. What isn't recognised is never hidden:
 /// `init` gives `nil` and Homebrew's own error is shown.
 public enum BrewProblem: Hashable, Sendable {
-    /// Something had to run as administrator.
+    /// Something had to run as administrator, and nobody could be asked for the password.
     case needsPassword
+    /// The same, but whoever is logged in isn't an administrator, so no password would do.
+    case needsAdministrator
+    /// Too many wrong passwords.
+    case wrongPassword
     /// Something Homebrew didn't put there is in the way, for example `/Applications/Keka.app`.
     case alreadyThere(path: String)
     /// The source isn't approved on this Mac, or not even known.
@@ -38,11 +42,12 @@ public enum BrewProblem: Hashable, Sendable {
     /// Files that belong to someone else, or that are protected.
     case notAllowed
 
-    public init?(in output: BrewOutput) {
+    /// - Parameter account: Whoever is logged in.
+    public init?(in output: BrewOutput, account: Account = .current) {
         for rule in Self.rules {
             for line in output.lines {
                 if let problem = rule(line) {
-                    self = problem
+                    self = problem == .needsPassword && account == .standard ? .needsAdministrator : problem
                     return
                 }
             }
@@ -52,10 +57,12 @@ public enum BrewProblem: Hashable, Sendable {
 
     /// The first rule that fits any line wins, so the most telling ones come first.
     private static let rules: [@Sendable (String) -> BrewProblem?] = [
-        // What `sudo` says without a terminal, and Homebrew when it may not use `sudo`.
+        { line in line.contains(/\d+ incorrect password attempt/) ? .wrongPassword : nil },
+        contains([" is not in the sudoers file", " may not run sudo on ", " is not allowed to run sudo on "], .needsAdministrator),
+        // What `sudo` says when it can't ask or gets no answer, and Homebrew when it may not use `sudo`.
         contains(
             ["a terminal is required to read the password", "sudo: a password is required", "sudo: no tty present",
-             "but sudo is unavailable"],
+             "sudo: no password was provided", "sudo: no askpass program", "but sudo is unavailable"],
             .needsPassword
         ),
         { line in
@@ -105,7 +112,11 @@ public enum BrewProblem: Hashable, Sendable {
     public var explanation: String {
         switch self {
         case .needsPassword:
-            "This needs the admin password, and Brewski can't ask for that yet."
+            "This needs the admin password, but Brewski couldn't ask for it."
+        case .needsAdministrator:
+            "Only an administrator of this Mac can do this, and your account isn't one. Someone else's password can't be used here."
+        case .wrongPassword:
+            "The password wasn't right, and macOS gives up after a few tries."
         case .alreadyThere(let path):
             "There is already something at \(path) that Homebrew didn't put there, and Brewski won't replace it."
         case .unofficialSource:
@@ -155,7 +166,12 @@ public enum BrewProblem: Hashable, Sendable {
             "Allow Brewski in System Settings, under Privacy & Security, App Management. Then try again."
         case .needsDiskAccess:
             "Allow Brewski in System Settings, under Privacy & Security, Full Disk Access. Then try again."
-        case .needsPassword, .alreadyThere, .unofficialSource, .notFound, .neededBy, .notInstalled, .manualInstaller,
+        case .needsPassword: "Quit Brewski and open it again, then try once more."
+        case .needsAdministrator:
+            "An administrator can make your account one too, in System Settings, under Users & Groups. "
+                + "Or do this while an administrator is logged in."
+        case .wrongPassword: "Try again with the password you log in to this Mac with."
+        case .alreadyThere, .unofficialSource, .notFound, .neededBy, .notInstalled, .manualInstaller,
              .notAllowed: nil
         }
     }

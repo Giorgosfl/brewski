@@ -1,13 +1,11 @@
 extension UninstallPlan {
     /// What someone should know before saying yes, most important first.
     /// - Parameter name: Of the item itself.
-    public func consequences(for name: String, deletingData: Bool) -> [String] {
+    public func consequences(for name: String, deletingData: Bool, account: Account = .current) -> [String] {
         let steps = steps(deletingData: deletingData)
         return [
-            needsPassword(deletingData: deletingData)
-                ? "This will probably need the admin password, and Brewski can't ask for that yet. "
-                    + "It would then stop halfway, with some of it gone."
-                : nil,
+            passwordNeed(deletingData: deletingData).text(account: account)
+                .map { account == .standard ? $0 + " It would then stop halfway, with some of it gone." : $0 },
             extrasText,
             stayingText(name),
             unknownText(name, steps),
@@ -15,9 +13,9 @@ extension UninstallPlan {
         ].compactMap(\.self)
     }
 
-    /// Whether Homebrew asks for the admin password, as far as Brewski can tell.
-    public func needsPassword(deletingData: Bool) -> Bool {
-        steps(deletingData: deletingData).contains(where: \.needsPassword)
+    /// Homebrew only asks for the password if it finds something to remove, so this is never certain.
+    public func passwordNeed(deletingData: Bool) -> PasswordNeed {
+        steps(deletingData: deletingData).contains(where: \.needsPassword) ? .probable : .notKnown
     }
 
     private var extrasText: String? {

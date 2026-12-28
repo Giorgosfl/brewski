@@ -17,12 +17,22 @@ public final class BrewQueue {
     @ObservationIgnored private let updateInterval: Duration
     @ObservationIgnored private let endedLimit: Int
     @ObservationIgnored private var endHandlers: [(BrewJob) -> Void] = []
+    @ObservationIgnored private var requestHandlers: [(BrewJob) -> Void] = []
+    /// `nil` when nobody can be asked for the password. What needs it then fails.
+    @ObservationIgnored private let passwords: PasswordHelper?
+    @ObservationIgnored private let account: @MainActor () -> Account
 
-    public convenience init() {
-        self.init(updateInterval: .milliseconds(100))
+    /// - Parameter passwords: How jobs ask for the admin password. In the app, `PasswordHelper.forApp()`.
+    public convenience init(passwords: PasswordHelper? = nil) {
+        self.init(passwords: passwords, updateInterval: .milliseconds(100))
     }
 
-    init(updateInterval: Duration, endedLimit: Int = 200) {
+    init(
+        passwords: PasswordHelper? = nil, account: @escaping @MainActor () -> Account = { .current },
+        updateInterval: Duration, endedLimit: Int = 200
+    ) {
+        self.passwords = passwords
+        self.account = account
         self.updateInterval = updateInterval
         self.endedLimit = endedLimit
     }
@@ -44,6 +54,12 @@ public final class BrewQueue {
     /// see that it has. Not while quitting.
     func whenJobEnds(_ handler: @escaping (BrewJob) -> Void) {
         endHandlers.append(handler)
+    }
+
+    /// Calls `handler` every time the running job asks for the password, and when it no longer does.
+    /// See `BrewJob.passwordRequest`.
+    public func whenPasswordRequestChanges(_ handler: @escaping (BrewJob) -> Void) {
+        requestHandlers.append(handler)
     }
 
     /// Adds a command, and starts it if nothing else is running.
@@ -74,6 +90,7 @@ public final class BrewQueue {
         if isClosed {
             job.end(BrewResult(outcome: .cancelled, output: BrewOutput()))
         } else {
+            job.whenPasswordRequestChanges = { [weak self] job in self?.requestHandlers.forEach { $0(job) } }
             job.whenEnded = { [weak self] job in
                 guard let self, !isClosed else { return }
                 endHandlers.forEach { $0(job) }
@@ -102,6 +119,7 @@ public final class BrewQueue {
         waiting.forEach { $0.cancel() }
         if let current {
             current.cancel()
+            current.leaveAdministratorAlone()
             _ = await current.result()
         }
     }
@@ -113,7 +131,9 @@ public final class BrewQueue {
 
     private func startNext() {
         guard !isClosed, current == nil, let next = waiting.first else { return }
-        next.start(updateInterval: updateInterval)
+        // Routine jobs start by themselves, so nobody may be there, and nobody would know what it is for.
+        // For a standard account no password would do.
+        next.start(updateInterval: updateInterval, passwords: next.isRoutine || account() == .standard ? nil : passwords)
         Task {
             _ = await next.result()
             let surplus = ended.count - endedLimit
@@ -156,6 +176,11 @@ public final class BrewJob: Identifiable {
     public private(set) var isReportComing = false
     /// It is its turn, but whether to go ahead is still being looked at. Nothing has been started.
     public private(set) var isDeciding = false
+    /// It waits until someone types the password, or cancels it. Nothing else happens in the meantime.
+    /// Answer with `answer(_:with:)`. To give none, cancel the job.
+    public private(set) var passwordRequest: PasswordRequest?
+    /// It is being stopped, but a step that runs as administrator has to finish first.
+    public private(set) var isWaitingForAdministrator = false
 
     public var outcome: BrewOutcome? {
         if case .ended(let outcome) = state { outcome } else { nil }
@@ -167,6 +192,8 @@ public final class BrewJob: Identifiable {
     @ObservationIgnored private var deciding: Task<Void, Never>?
     @ObservationIgnored private var run: BrewRun?
     @ObservationIgnored fileprivate var whenEnded: ((BrewJob) -> Void)?
+    @ObservationIgnored fileprivate var whenPasswordRequestChanges: ((BrewJob) -> Void)?
+    @ObservationIgnored private var stoppedAt = BrewResult.StoppedAt.anyPoint
     @ObservationIgnored private var waitingForResult: [CheckedContinuation<BrewResult, Never>] = []
 
     init(
@@ -189,13 +216,28 @@ public final class BrewJob: Identifiable {
 
     /// Waits until it has ended. Can be asked for more than once, also afterwards.
     public func result() async -> BrewResult {
-        if let outcome { return BrewResult(outcome: outcome, output: output) }
+        if let outcome { return BrewResult(outcome: outcome, output: output, stoppedAt: stoppedAt) }
         return await withCheckedContinuation { waitingForResult.append($0) }
     }
 
-    fileprivate func start(updateInterval: Duration) {
+    /// Hands over the password. It is wiped in any case, also if this isn't being asked any more.
+    public func answer(_ request: PasswordRequest.ID, with secret: Secret) {
+        guard passwordRequest?.id == request, let run else { return secret.erase() }
+        run.answer(request, with: secret)
+        setPasswordRequest(nil)
+    }
+
+    private func setPasswordRequest(_ request: PasswordRequest?) {
+        // What was asked just before it was cancelled can still be on its way.
+        let request = state == .running ? request : nil
+        guard passwordRequest != request else { return }
+        passwordRequest = request
+        whenPasswordRequestChanges?(self)
+    }
+
+    fileprivate func start(updateInterval: Duration, passwords: PasswordHelper?) {
         state = .running
-        guard let decide else { return launch(updateInterval: updateInterval) }
+        guard let decide else { return launch(updateInterval: updateInterval, passwords: passwords) }
         self.decide = nil
         isDeciding = true
         deciding = Task {
@@ -205,12 +247,21 @@ public final class BrewJob: Identifiable {
             // Also not if it was cancelled meanwhile, whatever was decided.
             guard state == .running, let decided else { return end(BrewResult(outcome: .cancelled, output: BrewOutput())) }
             command = decided
-            launch(updateInterval: updateInterval)
+            launch(updateInterval: updateInterval, passwords: passwords)
         }
     }
 
-    private func launch(updateInterval: Duration) {
-        let run = runner.start(command)
+    private func launch(updateInterval: Duration, passwords: PasswordHelper?) {
+        let run = if let passwords {
+            runner.start(command, askingWith: passwords) { [weak self] request in
+                // This way they arrive in the order in which they were sent.
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.setPasswordRequest(request) }
+                }
+            }
+        } else {
+            runner.start(command)
+        }
         self.run = run
 
         let updates = Task {
@@ -219,6 +270,8 @@ public final class BrewJob: Identifiable {
                 guard !Task.isCancelled else { return }
                 let latest = run.output
                 if latest.revision != output.revision { output = latest }
+                let isWaiting = run.isWaitingForAdministrator
+                if isWaiting != isWaitingForAdministrator { isWaitingForAdministrator = isWaiting }
             }
         }
         Task {
@@ -236,9 +289,15 @@ public final class BrewJob: Identifiable {
             state = .stopping
             deciding?.cancel()
             run?.cancel()
+            setPasswordRequest(nil)
         case .stopping, .ended:
             break
         }
+    }
+
+    /// See `BrewRun.leaveAdministratorAlone()`.
+    fileprivate func leaveAdministratorAlone() {
+        run?.leaveAdministratorAlone()
     }
 
     /// After the handlers for its end, so the report can count on what they started.
@@ -247,15 +306,19 @@ public final class BrewJob: Identifiable {
         self.makeReport = nil
         isReportComing = true
         Task {
-            report = await makeReport(BrewResult(outcome: outcome, output: output))
+            report = await makeReport(BrewResult(outcome: outcome, output: output, stoppedAt: stoppedAt))
             isReportComing = false
         }
     }
 
     fileprivate func end(_ result: BrewResult) {
         output = result.output
+        stoppedAt = result.stoppedAt
+        isWaitingForAdministrator = false
         state = .ended(result.outcome)
         run = nil
+        setPasswordRequest(nil)
+        whenPasswordRequestChanges = nil
         whenEnded?(self)
         whenEnded = nil
         waitingForResult.forEach { $0.resume(returning: result) }

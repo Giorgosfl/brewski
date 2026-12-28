@@ -35,8 +35,7 @@ public struct UpdatePlan: Hashable, Sendable {
         public let appNames: [String]
         /// Homebrew closes it if it is open, and opens the new version.
         public let isReopened: Bool
-        /// As far as Brewski can tell.
-        public let needsPassword: Bool
+        public let password: PasswordNeed
     }
 }
 
@@ -57,9 +56,10 @@ public enum UpdateAnswer: Sendable {
 extension UpdatePlan {
     /// What someone should know before saying yes, most important first.
     /// - Parameter name: Of the item itself. `nil` if it is about all of them.
-    public func consequences(for name: String?) -> [String] {
+    public func consequences(for name: String?, account: Account = .current) -> [String] {
         [
-            passwordText(name),
+            passwordText(name, .certain, account),
+            passwordText(name, .probable, account),
             discontinued.isEmpty
                 ? nil : "Homebrew no longer offers \(discontinued.asList), so that will probably not work.",
             unavailableText,
@@ -77,15 +77,9 @@ extension UpdatePlan {
         ].compactMap(\.self)
     }
 
-    private func passwordText(_ name: String?) -> String? {
-        let names = apps.filter(\.needsPassword).map(\.displayName)
-        guard !names.isEmpty else { return nil }
-        guard name == nil else {
-            return "This will probably need the admin password, and Brewski can't ask for that yet. "
-                + "Then Homebrew puts the old version back."
-        }
-        return "\(names.asList) will probably need the admin password, and Brewski can't ask for that yet. "
-            + "That won't work then. The others go on."
+    private func passwordText(_ name: String?, _ need: PasswordNeed, _ account: Account) -> String? {
+        let names = apps.filter { $0.password == need }.map(\.displayName)
+        return names.isEmpty ? nil : need.text(for: name == nil ? names : nil, account: account)
     }
 
     private var unavailableText: String? {
