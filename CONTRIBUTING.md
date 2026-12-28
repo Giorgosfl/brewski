@@ -304,6 +304,36 @@ Things Homebrew does that you wouldn't expect:
 - It says "Removing" before it does so. The last one may be only partly gone.
 - Of old files in a folder it only says how many. The folder stays, so there is only Homebrew's word for it.
 
+## Asking for the admin password
+
+Some apps can only be installed, updated or uninstalled with `sudo`. Homebrew calls that itself, for single steps, and passes `-A` when `SUDO_ASKPASS` is set. `sudo` then runs that program and reads the password from its output. Ours is `BrewskiAsk`. It asks the app over a private connection, and the app shows the box.
+
+### What this protects against, and what it doesn't
+
+**Worth protecting:** the password itself, and the box. Someone who sees the box must be able to trust that it belongs to the job they started.
+
+| Rule | How |
+| --- | --- |
+| The password isn't kept or shown anywhere | It goes from the box to `BrewskiAsk` to `sudo`, and nowhere else. `Secret` holds it, can't be printed, and is wiped after use. |
+| `brew` never runs as administrator | Only Homebrew decides which steps need `sudo`. Brewski never calls it. |
+| Only for a job someone started, while it runs | `BrewQueue` opens a `PasswordDesk` for such a job and closes it when the job ends or is cancelled. Routine jobs, previews and everything else that reads have none, and `SUDO_ASKPASS` is taken out of their environment. |
+| Nothing else gets the box or the password | See below. Everything that doesn't pass is turned away without a word, and nobody sees a box. |
+
+`PasswordDesk` is a socket in a folder that only this user can open, new for every job. For each connection the app itself checks, before it shows the box and again before it hands over the password:
+
+1. It knows the job's key, 32 random bytes from a file in that folder. This keeps out sandboxed apps and other accounts.
+2. It is the `BrewskiAsk` that came with this copy of Brewski: macOS compares the signature of the running program. The connection says which process it is in a way that can't be forged or reused.
+3. The program that started it is `/usr/bin/sudo`, running as administrator. So the password can only go into `sudo`.
+4. That `sudo` was started by the job, directly or through others.
+5. No other question is open.
+
+**Not protected against:**
+
+- **A program that runs as you and is out for your password.** It can draw a box that looks like ours, or change Brewski itself. No app can prevent that. What it can't do is use Brewski for it.
+- **What the job itself runs.** An installer that calls `sudo` on its own makes the box appear too, just as it would ask in Terminal. So the box only says which job it is for, not that every step is harmless.
+- **Traces in memory.** `Secret` wipes its own copy. macOS makes others while someone types, and Swift can't wipe those. They are gone when Brewski quits at the latest.
+- **An administrator of this Mac**, who can look into every process.
+
 ## Trying commands
 
 To try commands without touching Homebrew, `scripts/fake-brew` stands in for `brew`. This adds a Try menu, in debug builds only:
