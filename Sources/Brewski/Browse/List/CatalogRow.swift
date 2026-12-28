@@ -6,7 +6,7 @@ struct CatalogRow: View {
     static let height: CGFloat = 60
 
     /// What the list is for. Decides which version a row shows, and which button.
-    enum Purpose { case browse, installed, updates }
+    enum Purpose { case browse, installed, updates, securityProblems, notChecked }
 
     let item: CatalogItem
     /// Adds Homebrew's own name, for items that share theirs with another.
@@ -58,6 +58,16 @@ struct CatalogRow: View {
         case .browse: browseStatus
         case .installed: installedStatus
         case .updates: updateStatus
+        case .securityProblems: securityStatus
+        case .notChecked: NotCheckedBadge()
+        }
+    }
+
+    @ViewBuilder private var securityStatus: some View {
+        if let activity = changes.activity(of: item.id) {
+            BusyMark(activity: activity).font(.caption.weight(.medium))
+        } else if let securityProblem {
+            SeverityBadge(severity: securityProblem.worst)
         }
     }
 
@@ -104,12 +114,22 @@ struct CatalogRow: View {
         purpose == .updates ? changes.updater.failures.first { $0.id == item.id } : nil
     }
 
-    private var summary: String { failure?.report.message ?? item.summary ?? "No description" }
+    private var securityProblem: SecurityReport.Problem? {
+        purpose == .securityProblems ? changes.security.report?.problem(of: item.id) : nil
+    }
+
+    private var summary: String {
+        switch purpose {
+        case .browse, .installed, .updates: failure?.report.message ?? item.summary ?? "No description"
+        case .securityProblems: securityProblem?.rowSummary ?? ""
+        case .notChecked: changes.security.report?.reason(of: item.id)?.title ?? ""
+        }
+    }
 
     private var version: String? {
         switch purpose {
         case .browse: item.friendlyVersion
-        case .installed: installed.map(\.friendlyVersion) ?? item.friendlyVersion
+        case .installed, .securityProblems, .notChecked: installed.map(\.friendlyVersion) ?? item.friendlyVersion
         case .updates: changes.updates.item(item.id)?.versionText ?? changes.updater.result(of: item.id)?.versionText
         }
     }
@@ -118,8 +138,16 @@ struct CatalogRow: View {
     /// it is about new versions: `26.15.1_2 → 26.15.1_3` has its only difference at the end.
     private var lastLine: String {
         let name = showsToken ? item.token : nil
-        return (purpose == .updates ? [version, item.kind.title, name] : [item.kind.title, name, version])
-            .compactMap(\.self)
-            .joined(separator: " · ")
+        let parts = switch purpose {
+        case .browse, .installed, .notChecked: [item.kind.title, name, version]
+        case .updates: [version, item.kind.title, name]
+        // All of these are command-line tools.
+        case .securityProblems:
+            [
+                version, securityProblem.map { $0.shortAdvice(changes.security.fixes(for: $0)) },
+                changes.updates.item(item.id)?.isHeld == true ? "Held" : nil, name,
+            ]
+        }
+        return parts.compactMap(\.self).joined(separator: " · ")
     }
 }

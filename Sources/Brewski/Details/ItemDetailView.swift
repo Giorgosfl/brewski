@@ -41,6 +41,7 @@ private struct ItemDetails: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             header
+            if installed != nil { SecurityBanner(id: item.id, security: changes.security) }
             InstallArea(item: item, changes: changes)
             if installed != nil { UpdateArea(item: item, showsToken: showsToken, changes: changes) }
             if installed != nil { UninstallArea(item: item, showsToken: showsToken, changes: changes) }

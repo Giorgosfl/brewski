@@ -1,0 +1,220 @@
+import Foundation
+import Observation
+
+/// Which installed things have known security problems. The app has one, made in `AppDelegate`.
+///
+/// Scanning tells an online database what is installed, so nothing here starts that by itself: only
+/// `scan()` does, and only the person may cause that. It changes nothing, so it doesn't go in the queue.
+@MainActor
+@Observable
+public final class SecurityStore {
+    public enum Activity: Hashable, Sendable {
+        case scanning
+        /// Stop was pressed, and `brew` is tidying up.
+        case stopping
+    }
+
+    /// `nil` when nothing is going on.
+    public private(set) var activity: Activity?
+    /// Set while the last scan failed. The result of the last one that worked is still in `report`.
+    public private(set) var problem: SecurityScanProblem?
+    /// The last scan that worked. Remembered.
+    private var lastScan: SecurityScan?
+
+    @ObservationIgnored private let queue: BrewQueue
+    @ObservationIgnored private let installed: InstalledStore
+    @ObservationIgnored private let updates: UpdateStore
+    @ObservationIgnored private let saved: SavedSecurityScan
+    @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let runner: @MainActor () -> BrewRunner?
+    @ObservationIgnored private var scanning: Task<Void, Never>?
+    /// What something was done to since the scan began.
+    @ObservationIgnored private var touched: Set<CatalogItem.ID> = []
+    @ObservationIgnored private var lastReport: (scan: SecurityScan, contents: InstalledContents, report: SecurityReport)?
+
+    /// - Parameters:
+    ///   - folder: Where to remember the last result.
+    ///   - runner: The Homebrew to ask, or `nil` while there is none.
+    public convenience init(
+        queue: BrewQueue,
+        installed: InstalledStore,
+        updates: UpdateStore,
+        folder: URL = SecurityStore.standardFolder,
+        runner: @escaping @MainActor () -> BrewRunner?
+    ) {
+        self.init(queue: queue, installed: installed, updates: updates, folder: folder, now: { Date() }, runner: runner)
+    }
+
+    init(
+        queue: BrewQueue,
+        installed: InstalledStore,
+        updates: UpdateStore,
+        folder: URL,
+        now: @escaping () -> Date,
+        runner: @escaping @MainActor () -> BrewRunner?
+    ) {
+        self.queue = queue
+        self.installed = installed
+        self.updates = updates
+        self.now = now
+        self.runner = runner
+        saved = SavedSecurityScan(file: folder.appending(path: "security.json"))
+        lastScan = saved.read()
+        queue.whenJobEnds { [weak self] job in
+            if let self, let item = job.item { touched.insert(item) }
+        }
+    }
+
+    /// Beside the copies of the catalog. By the app's own identifier, so a copy for trying things out
+    /// doesn't leave pretend results for the real one.
+    public nonisolated static var standardFolder: URL {
+        URL.cachesDirectory.appending(path: "\(Bundle.main.bundleIdentifier ?? "io.github.giorgosfl.brewski")/Security")
+    }
+
+    // MARK: What is known
+
+    /// The last scan that worked, matched against what is installed now. `nil` if there was none, or
+    /// what is installed isn't known yet.
+    public var report: SecurityReport? {
+        guard let lastScan, let contents = installed.contents else { return nil }
+        // Every row asks. Quick when nothing changed, because both are then the same in memory.
+        if let lastReport, lastReport.scan == lastScan, lastReport.contents == contents { return lastReport.report }
+        let report = SecurityReport(lastScan, contents)
+        lastReport = (lastScan, contents, report)
+        return report
+    }
+
+    /// When the last scan ran that worked. `nil` if there never was one.
+    public var lastScanned: Date? { lastScan?.date }
+
+    /// Whether an update takes this problem away.
+    public func fix(for vulnerability: Vulnerability, of problem: SecurityReport.Problem) -> SecurityFix {
+        SecurityFix(vulnerability, of: problem, update: updates.item(problem.id), areUpdatesKnown: updates.areKnown)
+    }
+
+    public func fixes(for problem: SecurityReport.Problem) -> [SecurityFix] {
+        let update = updates.item(problem.id), areKnown = updates.areKnown
+        return problem.vulnerabilities.map { SecurityFix($0, of: problem, update: update, areUpdatesKnown: areKnown) }
+    }
+
+    // MARK: Scanning
+
+    public var canScan: Bool { activity == nil && runner() != nil }
+
+    /// Has Homebrew look up what is installed in the online database. Only for when someone asked for it.
+    ///
+    /// Changes can go on in the meantime. What is installed is read before and after, and what isn't the
+    /// same both times counts as not checked: there is no telling which version Homebrew looked at.
+    public func scan() {
+        guard canScan, let runner = runner() else { return }
+        activity = .scanning
+        scanning = Task {
+            let outcome = await result(from: runner)
+            // Someone who stops it doesn't want to hear that it failed.
+            if !Task.isCancelled {
+                switch outcome {
+                case .success(let scan):
+                    lastScan = scan
+                    problem = nil
+                    // If that doesn't work it is forgotten at the next start, which is no reason to hide it now.
+                    try? saved.write(scan)
+                case .failure(let failure):
+                    problem = failure
+                }
+            }
+            activity = nil
+            scanning = nil
+        }
+    }
+
+    /// Leaves everything as it was before the scan began.
+    public func stop() {
+        guard activity == .scanning else { return }
+        activity = .stopping
+        scanning?.cancel()
+    }
+
+    /// For quitting: stops, and returns when nothing runs any more.
+    public func close() async {
+        stop()
+        await scanning?.value
+    }
+
+    private func result(from runner: BrewRunner) async -> Result<SecurityScan, SecurityScanProblem> {
+        // Getting the newest list replaces files that the scan reads. That can take long, so this doesn't
+        // simply wait for its end: stopping has to work at once.
+        while queue.jobs.contains(where: { $0.isRoutine && $0.outcome == nil }), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        await installed.refresh()
+        guard !Task.isCancelled, installed.problem == nil, let before = installed.contents else { return .failure(.installedUnknown) }
+        touched = Set([queue.current?.item].compactMap(\.self))
+
+        let reading = await runner.read(.vulnerabilities)
+        guard !Task.isCancelled else { return .failure(SecurityScanProblem(reading)) }
+        guard let answer = SecurityAnswer(reading) else { return .failure(SecurityScanProblem(reading)) }
+
+        let date = now()
+        if let current = queue.current?.item { touched.insert(current) }
+        await installed.refresh()
+        guard installed.problem == nil, let after = installed.contents else { return .failure(.installedUnknown) }
+        return .success(SecurityScan(answer, date: date, before: before, after: after, touched: touched))
+    }
+}
+
+/// Why a scan gave no result.
+public struct SecurityScanProblem: Error, Sendable {
+    public let report: JobReport
+    /// Everything Homebrew said about it.
+    public let words: BrewOutput
+
+    static let installedUnknown = SecurityScanProblem(
+        report: JobReport("Brewski couldn't see what is installed, so there is nothing to compare the result with."),
+        words: BrewOutput())
+
+    private init(report: JobReport, words: BrewOutput) {
+        self.report = report
+        self.words = words
+    }
+
+    init(_ reading: BrewReading) {
+        words = reading.messages
+        if case .couldNotStart(let message) = reading.outcome {
+            report = JobReport("Homebrew couldn't be started: \(message).")
+        } else if words.lines.contains(where: { $0.contains(/OSV API request .+ failed \(curl exit (6|7|28|35|56)\)/) }) {
+            report = JobReport(
+                "Homebrew couldn't reach the online database.", advice: "Check your internet connection, then try again.")
+        } else if words.lines.contains(where: { $0.contains("OSV API") }) {
+            report = JobReport("The online database gave no usable answer.", advice: "Try again later.")
+        } else if words.lines.contains(where: { $0.contains("Unknown command") }) {
+            report = JobReport("Homebrew on this Mac is too old for this check.", advice: "Check for updates first, then try again.")
+        } else if let problem = BrewProblem(in: words) {
+            report = JobReport(problem.explanation, advice: problem.advice)
+        } else if words.mainError == nil || !reading.data.isEmpty {
+            report = JobReport("Homebrew's answer was incomplete, or makes no sense to Brewski.", advice: "Try again later.")
+        } else {
+            report = JobReport(words.quote)
+        }
+    }
+}
+
+extension SecurityFix {
+    init(_ vulnerability: Vulnerability, of problem: SecurityReport.Problem, update: OutdatedItem?, areUpdatesKnown: Bool) {
+        let fixed = FixedVersions(vulnerability.fixedIn)
+        if let update {
+            // It was found for a newer version than the one that is here, so updating may well not help.
+            let fix = problem.isAboutNewest ? nil : fixed.fix(from: problem.installed.version, to: update.newVersion)
+            self = fix.map { .available(newVersion: update.newVersion, fixedIn: $0.description) }
+                ?? .unclear(newVersion: update.newVersion)
+        } else {
+            self = areUpdatesKnown ? .notYet(fixedIn: fixed.versions.map(\.description)) : .unknown
+        }
+    }
+}
+
+extension BrewCommand {
+    /// Looks up all installed command-line tools in the online database. Changes nothing.
+    ///
+    /// Don't add options that leave something out, such as `--severity` or `--fix-available`.
+    static let vulnerabilities = BrewCommand(["vulns", "--json"], environment: ["HOMEBREW_NO_AUTO_UPDATE": "1"])
+}
