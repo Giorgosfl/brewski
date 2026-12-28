@@ -76,6 +76,7 @@ case .couldNotStart(let message): break
 
 - `queue.job(for: item.id)` is the running or waiting job for an item. Use it to show progress in a row and to avoid adding the same thing twice.
 - `queue.cancel(job)` works for running and waiting jobs. A command that finished anyway reports `.succeeded`.
+- `retry:` opens the question about the same thing again, for Try Again after a failure. It never starts anything itself.
 - `decide:` is for a job that has to look once more at the last moment. It runs when it is the job's turn and gives the command, or `nil` to leave it. The job then ends as cancelled, without output. Only read in there.
 
 **Commands that only read use the runner directly**, at any time. Cancelling the task stops them. `read` keeps JSON apart from warnings; `run` gives the text.
@@ -93,7 +94,7 @@ Good to know:
 - Cancel sends what Ctrl-C sends. After 10 seconds whatever is left is told to stop, and 2 seconds later ended by force. A step that runs as administrator can't be stopped: the job stays on "Stopping…" until it is done, so nothing else starts meanwhile. Only quitting doesn't wait for it.
 - Output is limited to about the last 10,000 lines or 2 MB. `omittedLineCount` tells how much is gone.
 - Quitting while something runs asks first, then stops it. Closing the window lets it go on.
-- `isRoutine: true` is for a job that changes nothing that is installed and may start by itself. Only looking for updates is one. It isn't in the activity area unless something waits for it, leaves no trace, and quitting doesn't ask about it. Before a dry run, `await queue.routineJobsDone()`: the check could change what the dry run is about.
+- `isRoutine: true` is for a job that changes nothing that is installed and may start by itself. Only looking for updates is one. It isn't in the activity area unless something waits for it or nothing is heard from it, leaves no trace, and quitting doesn't ask about it. Before a dry run, `await queue.routineJobsDone()`: the check could change what the dry run is about.
 
 ## What is installed
 
@@ -117,7 +118,7 @@ case .installed(let it):
 - `contents` has everything: `items`, `chosen` and `extras`. It is `nil` until the first good read. A failed read sets `problem` and leaves `contents` alone.
 - For names in the output of a command use `contents.item(named:kind:)`. `brew outdated` leaves the source out of app names, and old names can turn up. For catalog items use the `id`.
 - The token of something from an unofficial source has the source in it: `someone/tools/thing`. Commands accept that.
-- Homebrew leaves items it can't load out of `info --installed`. The store adds them from `brew list`, with little more than a name.
+- Homebrew leaves items it can't load out of `info --installed`, such as those from a [source that isn't approved](#unofficial-sources). The store adds them from `brew list`, with little more than a name. `it.source` says where something comes from and whether that is approved.
 - `looksLike(version:)` is only for display. Go by `brew outdated` to know whether there is an update.
 - Lists of items use `CatalogTable`, which only makes the rows on screen. It takes sections with or without a title.
 
@@ -208,6 +209,8 @@ These parts are meant for every kind of change. The logic is in `Sources/Brewski
 | `PartList` | The list in such a question, in one or more groups. Takes `ChangePart`s, or any `Row`. Only the rows on screen are made. |
 | `RowTable` | The same groups and rows, filling a whole area instead of a sheet. For lists of things that aren't in the catalog. Those that are use `CatalogTable`. |
 | `BusyMark` | Waiting, Working and so on, instead of a button. |
+| `Remedy` | What Brewski can do about a problem: open a page in System Settings, or look at a source. `RemedyButton` shows it, next to Try Again. |
+| `SlowNote` | Goes next to every spinner that waits for Homebrew. After 30 seconds it says that this takes long. |
 
 ### Installing
 
@@ -220,7 +223,7 @@ Things Homebrew does that you wouldn't expect:
 - **`brew install someone/tools/thing` without a terminal approves that source, without asking.** The dry run doesn't: it fails if the source isn't approved. So an install may only follow a dry run that worked.
 - The dry run says nothing about disabled items, so Brewski refuses those itself.
 - Installing can also upgrade the item, and clean up old files and extras nobody needs. `BrewCommand.install` turns both off.
-- Never use `--force` or `--adopt`: they replace what someone put there on their own.
+- Never use `--force`: it replaces what someone put there on their own. `--adopt` is only for [an app that is already there](#an-app-that-is-already-there).
 
 ### Uninstalling
 
@@ -275,7 +278,7 @@ Things Homebrew does that you wouldn't expect:
 - One thing that can't be updated makes the whole dry run fail. Then each is asked about by itself, and the question lists what is left out.
 - The dry run mentions a tool that is no longer offered, but the real update refuses it.
 - As for installing, `brew upgrade someone/tools/thing` approves that source without asking. The dry run doesn't, so an update may only follow a dry run that worked.
-- An app that is open is closed and opened again, if its record in Homebrew says how. Else it stays open on the old version. `UpdatePlan.warnings(openApps:)` says which.
+- An app that is open is closed and opened again, if its record in Homebrew says how. Else it stays open on the old version. See [Apps that are open](#apps-that-are-open).
 - If updating an app fails, Homebrew puts the old version back. Not when it is stopped halfway, so the report then says that parts may be missing.
 - A held app that updates itself can still do that. Homebrew only leaves it alone itself.
 
@@ -304,6 +307,51 @@ Things Homebrew does that you wouldn't expect:
 - It removes a link first and the download it leads to only at the end. Stopped in between, the download stays, and the next preview doesn't mention it.
 - It says "Removing" before it does so. The last one may be only partly gone.
 - Of old files in a folder it only says how many. The folder stays, so there is only Homebrew's word for it.
+
+### Unofficial sources
+
+Homebrew loads nothing from a source that isn't its own until someone approves it with `brew trust`, because from then on it runs code from it. `SourceApprover` does that, in `Sources/BrewskiCore/Approval/`. Views get it as `changes.approver`.
+
+1. `approver.ask(about: item, thenGoOn:)` opens a question of its own: the exact name, the address as Homebrew has it, and what approving means.
+2. `approver.approve()` looks once more at its turn. If the source has another address by then, nothing is approved. Afterwards it reads back whether it really is approved.
+3. `thenGoOn` opens the question about what someone wanted to do again. It never does it.
+
+| | |
+| --- | --- |
+| Look | `brew tap-info --json <user>/<source>`, `brew trust --json=v1` |
+| Approve | `brew trust --formula\|--cask <user>/<source>/<name>` |
+| Take that back | `brew untrust --formula\|--cask <full name>`, or `brew untrust --tap <source>` if all of it was approved |
+
+- **Never approve as a part of something else, and never with Return.** That is what `.confirmDeliberately` is for.
+- **Only one thing, never a whole source.**
+- **Names come from what Homebrew prints, so don't trust them.** `UnofficialItem` and `SourceName` can only be made from names that fit a strict pattern. They can't start with `-`.
+- Uninstalling works without approval.
+- Without approval there are no updates and no security check, and Homebrew leaves the tool out without a word. Brewski names it in Installed, Updates and Health. It also keeps clean-up from removing what only such a tool needs.
+
+### Apps that are open
+
+`OpenApps` knows what is open, by where the app is or its bundle identifier, never by its name. `UninstallPlan` and `UpdatePlan` say what Homebrew will do with an app (`AppUse.Handling`), from what it wrote down about it:
+
+| | |
+| --- | --- |
+| `.asked` | Homebrew asks it to quit, waits 10 seconds and **goes on anyway**. |
+| `.forced` | It is ended without being asked. So Brewski doesn't start while it is open. |
+| `.left` | Nothing. It stays open on the old version, or without its files. |
+| `.brewski` | It is Brewski itself. Homebrew doesn't quit an app it runs in, so the question says to open Brewski again afterwards. |
+
+The question offers to quit it first, in the normal way, so the app can ask about unsaved work. **Never force an app to quit.** If it is still open after 10 seconds the question says so, and nothing starts by itself.
+
+### An app that is already there
+
+If an app from the question is already on this Mac and Homebrew didn't put it there, the question becomes "Let Homebrew look after it?", and uses `--adopt`. The app stays as it is. `ExistingApp` compares first: unless the app updates itself, Homebrew refuses when the version differs, so then there is no button but advice. `--adopt` also counts for everything that comes along, so it is only used if every app in the way was in the question. That is checked again at the job's turn.
+
+### Permission to change other apps
+
+macOS asks for App Management, and sometimes Full Disk Access. What `brew` does counts as done by Brewski, so Brewski is what has to be turned on. Whether that works without reopening Brewski isn't known, so the text mentions both.
+
+### When nothing is heard
+
+Some things can wait without a word: a download that stalls, another Homebrew that is approving something, or a question that macOS shows behind the window. A job without output for 3 minutes has `quietTime`, and the activity area says so. Time spent on the password doesn't count, nor time asleep. It isn't called a problem, because a big build is silent too, and **nothing is ever cancelled by itself**. Reading what is installed has the same after 1 minute (`InstalledStore.isTakingLong`), and questions have `SlowNote`.
 
 ## Asking for the admin password
 
@@ -369,7 +417,7 @@ To try commands without touching Homebrew, `scripts/fake-brew` stands in for `br
 BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 ```
 
-**To try installing, uninstalling, updating or cleaning up, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder all of it works and changes only files in there. `newest.txt` says which versions are the newest. Files called `case-<name>` (installing), `uninstall-<name>`, `upgrade-<name>` and `update-case` make it bring extras, take long or go wrong. `leftovers.txt` and `unneeded.txt` say what can be cleaned up, and `cleanup-case` makes that go wrong. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. Give a copy for trying things out a bundle identifier of its own, or it shares its settings with the real one. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
+**To try installing, uninstalling, updating or cleaning up, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder all of it works and changes only files in there. `newest.txt` says which versions are the newest. Files called `case-<name>` (installing), `uninstall-<name>`, `upgrade-<name>` and `update-case` make it bring extras, take long or go wrong. `leftovers.txt` and `unneeded.txt` say what can be cleaned up, and `cleanup-case` makes that go wrong. `sources.txt` and `approved.txt` are for unofficial sources. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. Give a copy for trying things out a bundle identifier of its own, or it shares its settings with the real one. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
 
 **The admin password** works there too, with `Tests/PretendSudo` and a password you made up. **Never use a real password, and never run the real `sudo` for a test, not even `sudo -n`:** wrong tries are logged and can lock the account. With `BREWSKI_BREW_PATHS` set, a debug build only knows the link `sudo` next to that `brew`, and asks nothing without one.
 
@@ -379,7 +427,7 @@ printf %s 'made up' | shasum -a 256 | cut -c1-64 >/some/folder/sudo-password
 echo password >/some/folder/case-zoom
 ```
 
-`BREWSKI_STANDARD_ACCOUNT=1` shows what a standard account gets to see. `scripts/find-password` looks for a made-up password in files and in the system log.
+`BREWSKI_STANDARD_ACCOUNT=1` shows what a standard account gets to see. `BREWSKI_QUIET_AFTER=5` makes Brewski say after 5 seconds that nothing is heard; "Say Nothing for a Long Time" in the Try menu is for that. `scripts/find-password` looks for a made-up password in files and in the system log.
 
 ## Things that will catch you out
 
