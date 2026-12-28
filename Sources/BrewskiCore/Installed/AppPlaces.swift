@@ -1,7 +1,7 @@
 import Foundation
 
-/// Where installed things are on this Mac, for showing their icon and for on their page. Only looks in
-/// what Homebrew wrote down, and starts nothing.
+/// Where installed things are on this Mac, for showing their icon and for on their page. Goes by what
+/// Homebrew wrote down, and leaves out what isn't there.
 public enum AppPlaces {
     /// The path of the app itself, for every app that is still where Homebrew put it.
     @concurrent public static func icons(of items: [InstalledItem], using runner: BrewRunner) async -> [CatalogItem.ID: String] {

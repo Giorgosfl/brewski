@@ -46,6 +46,8 @@ import Testing
         #expect(guide.others(calledLike: try item(.commandLineTool, "wireshark")) == [.init(kind: .app, token: "wireshark-app")])
         // These share a name too, but are editions of each other.
         #expect(guide.others(calledLike: try item(.app, "firefox")).isEmpty)
+        // In a list of everything there they do need something to tell them apart.
+        #expect(Set(guide.sharedNames.map(\.token)) == ["wireshark", "wireshark-app", "firefox", "firefox@beta", "firefox@esr"])
     }
 
     @Test func familiesShareTheStartOfTheirName() throws {
