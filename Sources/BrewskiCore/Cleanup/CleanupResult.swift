@@ -33,16 +33,24 @@ struct CleanupOutput {
     private(set) var toolBytes: [String: Int64] = [:]
 
     init(_ output: BrewOutput) {
+        // The patterns are slow, so only lines that begin the right way get one.
         for line in output.lines {
-            if let match = line.wholeMatch(of: /Removing: (\/.+)\.\.\. \(.+\)/) {
+            if line.hasPrefix("Removing: /") {
+                // The path itself may contain "... (", so the last one counts.
+                guard line.hasSuffix(")"), let end = line.range(of: "... (", options: .backwards) else { continue }
+                begun.append(String(line[line.index(line.startIndex, offsetBy: 10)..<end.lowerBound]))
+            } else if line.hasPrefix("Pruning ") {
+                guard let match = line.wholeMatch(of: /Pruning \d+ files? from: (\/.+)\.\.\./) else { continue }
                 begun.append(String(match.1))
-            } else if let match = line.wholeMatch(of: /Pruning \d+ files? from: (\/.+)\.\.\./) {
-                begun.append(String(match.1))
-            } else if let match = line.wholeMatch(
-                of: /Uninstalling \/.+\/([^\/]+)\/[^\/]+\.\.\. \((?:[0-9,]+ files, )?([0-9.]+)([KMG]?B)\)/) {
+            } else if line.hasPrefix("Uninstalling /") {
+                guard let match = line.wholeMatch(
+                    of: /Uninstalling \/.+\/([^\/]+)\/[^\/]+\.\.\. \((?:[0-9,]+ files, )?([0-9.]+)([KMG]?B)\)/)
+                else { continue }
                 toolBytes[String(match.1), default: 0] += BrewSize.bytes(match.2, match.3) ?? 0
-            } else if let match = line.wholeMatch(
-                of: /==> This operation has freed approximately ([0-9.]+)([KMG]?B) of disk space\./) {
+            } else if line.hasPrefix("==> This operation has freed ") {
+                guard let match = line.wholeMatch(
+                    of: /==> This operation has freed approximately ([0-9.]+)([KMG]?B) of disk space\./)
+                else { continue }
                 bytes = BrewSize.bytes(match.1, match.2)
             }
         }
@@ -199,7 +207,8 @@ extension JobReport {
         let areGone = "\(removed.count.formatted()) of \(kind.count(count)) \(removed.count == 1 ? "is" : "are") gone, "
             + "\(left.formatted()) \(left == 1 ? "is" : "are") still here."
         let freed = bytes.flatMap { $0 > 0 && !removed.isEmpty ? "That freed about \($0.asSize)." : nil }
-        let problem = BrewProblem(in: result.output)
+        // Looking for one in thousands of lines takes seconds.
+        let problem = result.outcome == .succeeded ? nil : BrewProblem(in: result.output)
         let all = "Removed \(removed.inWords)."
 
         var sentences: [String?]
@@ -238,7 +247,7 @@ extension JobReport {
         let again = left > 0 && result.outcome != .succeeded && problem != .notAllowed
             && !(removed.isEmpty && incomplete.isEmpty)
             ? "Clean up again to remove the rest." : nil
-        let advice = [result.outcome == .succeeded ? nil : problem?.advice, again].compactMap(\.self)
+        let advice = [problem?.advice, again].compactMap(\.self)
         self.init(
             sentences.compactMap(\.self).joined(separator: " "),
             advice: advice.isEmpty ? nil : advice.joined(separator: " "))
