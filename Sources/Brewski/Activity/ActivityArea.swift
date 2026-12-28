@@ -100,6 +100,7 @@ private struct ActivitySummary: View {
 
     /// The reason when it couldn't start, otherwise the last thing it said.
     private var detail: String? {
+        if job.isDeciding { return "Checking once more what this would change…" }
         if job.isReportComing { return "Checking what is installed now…" }
         if case .couldNotStart(let message) = job.outcome { return message }
         guard let line = job.output.lastLine?.trimmingCharacters(in: .whitespaces), !line.isEmpty else { return nil }
