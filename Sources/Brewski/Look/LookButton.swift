@@ -45,6 +45,7 @@ struct LookButton: ButtonStyle {
         @ViewState private var isUnderPointer = false
         @Environment(\.isEnabled) private var isEnabled
         @Environment(\.hasGlass) private var hasGlass
+        @Environment(\.colorSchemeContrast) private var contrast
 
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: hasGlass ? size.height / 2 : Look.Corner.solid)
@@ -55,8 +56,7 @@ struct LookButton: ButtonStyle {
                 .foregroundStyle(text)
                 .padding(.horizontal, size.padding)
                 .frame(minHeight: size.height)
-                .background(fill, in: shape)
-                .overlay { shape.fill(text.opacity(emphasis)) }
+                .background { shape.fill(fill).overlay(shape.fill(tint.opacity(emphasis))) }
                 .overlay { shape.strokeBorder(rim) }
                 .contentShape(shape)
                 .contentShape(.focusEffect, shape)
@@ -66,7 +66,10 @@ struct LookButton: ButtonStyle {
                 .onHover { isUnderPointer = $0 }
         }
 
-        /// Pressing and pointing tint it with its own text colour, so that works on every fill.
+        /// Its own text colour works on every fill, but on a header white words would read less well.
+        private var tint: Color { role == .ghost ? .black : text }
+
+        /// How much of it, while it is pressed or pointed at.
         private var emphasis: Double {
             guard isEnabled else { return 0 }
             return configuration.isPressed ? 0.16 : isUnderPointer ? 0.07 : 0
@@ -78,7 +81,7 @@ struct LookButton: ButtonStyle {
             case .quiet: Look.strongFill
             case .destructive: Look.badFill
             case .onHeader: .white
-            case .ghost: .white.opacity(0.12)
+            case .ghost: contrast == .increased ? .black.opacity(0.28) : .white.opacity(0.12)
             }
         }
 
@@ -94,7 +97,7 @@ struct LookButton: ButtonStyle {
         private var rim: Color {
             switch role {
             case .quiet: Look.outline
-            case .ghost: .white.opacity(0.4)
+            case .ghost: .white.opacity(contrast == .increased ? 1 : 0.4)
             case .main, .destructive, .onHeader: .clear
             }
         }

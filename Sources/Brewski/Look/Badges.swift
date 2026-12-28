@@ -36,6 +36,7 @@ struct StatusLabel: View {
 struct HeaderChip<Content: View>: View {
     var symbol: String?
     @ViewBuilder let content: Content
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: 6) {
@@ -50,8 +51,8 @@ struct HeaderChip<Content: View>: View {
         .padding(.horizontal, 10)
         .frame(height: 26)
         // Any lighter, and white doesn't read on it any more in light mode.
-        .background(.white.opacity(0.11), in: .capsule)
-        .overlay { Capsule().strokeBorder(.white.opacity(0.36)) }
+        .background(contrast == .increased ? .black.opacity(0.28) : .white.opacity(0.11), in: .capsule)
+        .overlay { Capsule().strokeBorder(.white.opacity(contrast == .increased ? 1 : 0.36)) }
         .accessibilityElement(children: .combine)
     }
 }
