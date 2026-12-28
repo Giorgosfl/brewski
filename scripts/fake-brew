@@ -1057,7 +1057,10 @@ case "${1:-}" in
     # Runs something as part of the job. runs <program> [argument...]
     runs)
         shift
-        "$@"
+        # Stops at once, as Homebrew does, also when what it runs doesn't.
+        trap 'exit 130' INT
+        "$@" &
+        wait $!
         echo "ended with $?" ;;
     # What `sudo` does to ask for a password.
     asks-terminal)
