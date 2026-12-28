@@ -1,0 +1,51 @@
+import Testing
+
+@testable import BrewskiCore
+
+@Suite struct BrewProblemTests {
+    /// In the words of Homebrew, `sudo` and `curl`.
+    @Test(arguments: [
+        ("sudo: a terminal is required to read the password; either use ssh's -t option", BrewProblem.needsPassword),
+        ("sudo: a password is required", .needsPassword),
+        ("Error: sample: The pkg artifact requires sudo, but sudo is unavailable or HOMEBREW_NO_SUDO is set.", .needsPassword),
+        (
+            "Error: sample-zip: It seems there is already an App at '/Applications/Sample's Zip.app'.",
+            .alreadyThere(path: "/Applications/Sample's Zip.app")
+        ),
+        ("It seems there is already a Binary at '/opt/homebrew/bin/zip'.", .alreadyThere(path: "/opt/homebrew/bin/zip")),
+        ("Error: Refusing to load formula a/b/c from untrusted tap a/b.", .unofficialSource),
+        ("This command requires the tap a/b.", .unofficialSource),
+        ("Error: sample (1.0) reports different checksum: 0a1b", .downloadChanged),
+        ("curl: (6) Could not resolve host: example.com", .noConnection),
+        ("curl: (7) Failed to connect to example.com port 443", .noConnection),
+        ("curl: (28) Operation timed out", .noConnection),
+        ("curl: (22) The requested URL returned error: 404", .downloadFailed),
+        ("Error: Download failed for sample.", .downloadFailed),
+        ("Warning: Cask 'x' is unavailable: No Cask with this name exists.", .notFound),
+    ])
+    func knowsWhatItIs(line: String, problem: BrewProblem) {
+        #expect(BrewProblem(in: output("==> Fetching", line, "Warning: something")) == problem)
+    }
+
+    @Test func theMostTellingLineWins() {
+        #expect(BrewProblem(in: output("Error: Download failed: x", "curl: (6) Could not resolve host")) == .noConnection)
+    }
+
+    @Test func otherProblemsAreNotGuessed() {
+        #expect(BrewProblem(in: output("==> Pouring", "Error: something nobody has seen before")) == nil)
+        #expect(BrewProblem(in: output("Running installer with `sudo` (which may request your password)...")) == nil)
+        #expect(BrewProblem(in: BrewOutput()) == nil)
+    }
+
+    @Test func findsTheMainError() {
+        #expect(output("==> A", "Error: first", "more", "Error: second").mainError == "first")
+        #expect(output("==> A", "it stopped", "  ").mainError == "it stopped")
+        #expect(BrewOutput().mainError == nil)
+    }
+}
+
+func output(_ lines: String...) -> BrewOutput {
+    var output = BrewOutput()
+    output.lines = lines
+    return output
+}

@@ -10,8 +10,9 @@ struct CatalogRow: View {
     let showsToken: Bool
     /// Set when it is on this Mac.
     var installed: InstalledItem?
-    /// For the list of what is installed: shows that version, and no mark that it is installed.
+    /// For the list of what is installed: shows that version, and no button or mark to install it.
     var showsInstalledVersion = false
+    let changes: Changes
 
     var body: some View {
         HStack(spacing: 10) {
@@ -24,18 +25,21 @@ struct CatalogRow: View {
                 HStack(spacing: 8) {
                     Text(item.displayName)
                         .fontWeight(.medium)
+                        // Read out as one, with the button or mark after it as something apart.
+                        .accessibilityLabel([item.displayName, summary, lastLine].joined(separator: ", "))
                     // Beside the name only, so the other lines keep their room.
-                    if let mark {
-                        Spacer(minLength: 0)
-                        mark
-                    }
+                    Spacer(minLength: 0)
+                    status
                 }
-                Text(item.summary ?? "No description")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Text(lastLine)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .frame(height: 20)
+                Group {
+                    Text(summary)
+                        .font(.callout)
+                    Text(lastLine)
+                        .font(.caption)
+                }
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             }
             .lineLimit(1)
         }
@@ -43,14 +47,32 @@ struct CatalogRow: View {
         .overlay(alignment: .bottom) {
             Divider().padding(.leading, 38)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
-    private var mark: ItemMark? {
-        guard let installed else { return nil }
-        if showsInstalledVersion { return installed.isHeld ? .held : nil }
-        return .installed
+    /// Worked out from the item every time, so a reused row can't show what belongs to another.
+    @ViewBuilder private var status: some View {
+        if showsInstalledVersion {
+            if let activity = changes.activity(of: item.id) {
+                BusyMark(activity: activity).font(.caption.weight(.medium))
+            } else if installed?.isHeld == true {
+                ItemMark.held
+            }
+        } else {
+            switch changes.installer.state(of: item) {
+            case .available:
+                InstallButton(item: item, installer: changes.installer, showsToken: showsToken)
+                    .controlSize(.small)
+            case .busy(let activity): BusyMark(activity: activity).font(.caption.weight(.medium))
+            case .installed: ItemMark.installed
+            case .discontinued: ItemMark.unavailable
+            // The banner above and the note below the list say it. Never look like "not installed".
+            case .noHomebrew, .unknown: EmptyView()
+            }
+        }
     }
+
+    private var summary: String { item.summary ?? "No description" }
 
     private var version: String? {
         if showsInstalledVersion, let installed { installed.friendlyVersion } else { item.friendlyVersion }
@@ -61,21 +83,5 @@ struct CatalogRow: View {
         [item.kind.title, showsToken ? item.token : nil, version]
             .compactMap(\.self)
             .joined(separator: " · ")
-    }
-}
-
-extension CatalogItem.Kind {
-    fileprivate var title: String {
-        switch self {
-        case .app: "App"
-        case .commandLineTool: "Command-line tool"
-        }
-    }
-
-    fileprivate var symbol: String {
-        switch self {
-        case .app: "macwindow"
-        case .commandLineTool: "terminal"
-        }
     }
 }

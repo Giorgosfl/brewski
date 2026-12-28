@@ -20,7 +20,14 @@ struct ActivityArea: View {
                         JobList(queue: queue, shown: shown(latest).id, chosen: $chosen)
                             .frame(width: 250)
                         Divider()
-                        JobOutput(job: shown(latest))
+                        VStack(alignment: .leading, spacing: 0) {
+                            // For the newest one it is in the line above already.
+                            if shown(latest) !== latest, let report = shown(latest).report {
+                                ReportText(report: report).padding(8)
+                                Divider()
+                            }
+                            JobOutput(job: shown(latest))
+                        }
                     }
                     .frame(height: 220)
                 }
@@ -48,13 +55,16 @@ private struct ActivitySummary: View {
                     Text(job.title).fontWeight(.medium)
                     Text(job.state.title).foregroundStyle(.secondary)
                 }
-                if let detail {
+                .lineLimit(1)
+                if let report = job.report {
+                    ReportText(report: report)
+                } else if let detail {
                     Text(detail)
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
-            .lineLimit(1)
             Spacer()
             if let others {
                 Text(others)
@@ -77,10 +87,14 @@ private struct ActivitySummary: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+        .onChange(of: job.report) { _, report in
+            if let report { AccessibilityNotification.Announcement(report.message).post() }
+        }
     }
 
     /// The reason when it couldn't start, otherwise the last thing it said.
     private var detail: String? {
+        if job.isReportComing { return "Checking what is installed now…" }
         if case .couldNotStart(let message) = job.outcome { return message }
         guard let line = job.output.lastLine?.trimmingCharacters(in: .whitespaces), !line.isEmpty else { return nil }
         // Homebrew puts an arrow before its headings.
@@ -96,6 +110,20 @@ private struct ActivitySummary: View {
             failed > 0 ? "\(failed) didn't work" : nil,
         ].compactMap(\.self)
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+/// What became of a job. As many lines as it takes, because this is what people need to know.
+private struct ReportText: View {
+    let report: JobReport
+
+    var body: some View {
+        Text([report.message, report.advice].compactMap(\.self).joined(separator: " "))
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            // No `fixedSize` here: the window works out its smallest size with hardly any width, where this would
+            // be so high that everything else is pushed out of the window.
+            .textSelection(.enabled)
     }
 }
 

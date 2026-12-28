@@ -3,6 +3,8 @@ import SwiftUI
 /// A short word about an item, always with its own symbol.
 struct ItemMark: View {
     static let installed = ItemMark(title: "Installed", symbol: "checkmark.circle.fill")
+    /// Homebrew no longer installs it.
+    static let unavailable = ItemMark(title: "Unavailable", symbol: "nosign")
     static let held = ItemMark(title: "Held", symbol: "pin.fill")
 
     let title: String

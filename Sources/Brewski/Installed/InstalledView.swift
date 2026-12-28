@@ -3,12 +3,14 @@ import SwiftUI
 
 /// Everything Homebrew has installed on this Mac, with the same details page as Browse.
 struct InstalledView: View {
-    let installed: InstalledStore
+    let changes: Changes
     let catalog: CatalogStore
     let homebrew: HomebrewModel
 
     @AppStorage("showsExtras") private var showsExtras = false
     @ViewState private var selection: CatalogItem.ID?
+
+    private var installed: InstalledStore { changes.installed }
 
     var body: some View {
         content
@@ -88,6 +90,7 @@ struct InstalledView: View {
                         lookAlikes: catalog.lookAlikes.union(contents.lookAlikes),
                         installed: contents,
                         showsInstalledVersion: true,
+                        changes: changes,
                         place: .stays,
                         selection: $selection
                     )
@@ -99,7 +102,8 @@ struct InstalledView: View {
                 // The catalog is the same as in Browse. Not everything is in there.
                 item: selected.map { catalog.item($0.id) ?? $0.item },
                 showsToken: selected.map { showsToken($0, in: contents) } ?? false,
-                installed: selected
+                installed: selected,
+                changes: changes
             )
             .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
             .layoutPriority(1)

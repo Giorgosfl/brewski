@@ -9,11 +9,12 @@ struct ItemDetailView: View {
     let showsToken: Bool
     /// Set when it is on this Mac.
     let installed: InstalledItem?
+    let changes: Changes
 
     var body: some View {
         if let item {
             ScrollView {
-                ItemDetails(item: item, showsToken: showsToken, installed: installed)
+                ItemDetails(item: item, showsToken: showsToken, installed: installed, changes: changes)
                     .padding(24)
                     .frame(maxWidth: 680, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -35,10 +36,12 @@ private struct ItemDetails: View {
     let item: CatalogItem
     let showsToken: Bool
     let installed: InstalledItem?
+    let changes: Changes
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             header
+            InstallArea(item: item, changes: changes)
             if let notice {
                 NoticeBanner(notice: notice)
             }
@@ -86,10 +89,10 @@ private struct ItemDetails: View {
                 .textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 12) {
-                Label(item.kind.label, systemImage: item.kind.symbol)
+                Label(item.kind.title, systemImage: item.kind.symbol)
                     .foregroundStyle(.secondary)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(item.kind.label)
+                    .accessibilityLabel(item.kind.title)
                     .accessibilityAddTraits(.isStaticText)
                 if installed != nil { ItemMark.installed }
             }
@@ -108,7 +111,7 @@ private struct ItemDetails: View {
             ForEach(CatalogItem.Kind.allCases, id: \.self) { kind in
                 let names = item.dependencies.filter { $0.kind == kind }.map(\.token)
                 if !names.isEmpty {
-                    Text("\(Text("\(kind.pluralLabel):").foregroundStyle(.secondary)) \(names.joined(separator: ", "))")
+                    Text("\(Text("\(kind.pluralTitle):").foregroundStyle(.secondary)) \(names.joined(separator: ", "))")
                         .textSelection(.enabled)
                 }
             }
@@ -217,28 +220,5 @@ private struct HomepageLink: View {
         }
         .accessibilityLabel("Homepage, \(url.host() ?? url.absoluteString)")
         .accessibilityHint("Opens in your browser")
-    }
-}
-
-private extension CatalogItem.Kind {
-    var label: String {
-        switch self {
-        case .app: "App"
-        case .commandLineTool: "Command-line tool"
-        }
-    }
-
-    var pluralLabel: String {
-        switch self {
-        case .app: "Apps"
-        case .commandLineTool: "Command-line tools"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .app: "macwindow"
-        case .commandLineTool: "terminal"
-        }
     }
 }

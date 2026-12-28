@@ -26,9 +26,9 @@ These are the names other folders rely on. Keep them, and add to them freely:
 
 | Owner | Used by others |
 | --- | --- |
-| 2 | `HomebrewCatalog()`; `CatalogStore`: `init(provider:)`, `items`, `revision`, `lookAlikes`, `load()`, `item(_:)`; `CatalogListView(catalog:items:installed:selection:)` |
+| 2 | `HomebrewCatalog()`; `CatalogStore`: `init(provider:)`, `items`, `revision`, `lookAlikes`, `load()`, `item(_:)`; `CatalogListView(catalog:items:changes:selection:)` |
 | 3 | `SearchModel`: `init()`, `Input`, `text`, `filter`, `results`, `run(over:)`; `.browseSearch(_:)`; `NoResultsView(search:)` |
-| 4 | `ItemDetailView(item:showsToken:installed:)` |
+| 4 | `ItemDetailView(item:showsToken:installed:changes:)` |
 
 How they fit together in `BrowseView`:
 
@@ -52,7 +52,7 @@ All in `Sources/BrewskiCore/Models/`.
 
 ## Running Homebrew commands
 
-`BrewRunner` and `BrewQueue` are in `Sources/BrewskiCore/Homebrew/`. The one queue is made in `AppDelegate` and handed to `RootView`; pass it on to the views that need it. `homebrew.runner` is `nil` when there is no working Homebrew.
+`BrewRunner` and `BrewQueue` are in `Sources/BrewskiCore/Homebrew/`. The one queue is made in `AppDelegate`. Views get it as `changes.queue`, see [Changing something](#changing-something). `homebrew.runner` is `nil` when there is no working Homebrew.
 
 **Anything that changes something goes in the queue.** It runs one command at a time, and the activity area shows it without any extra work.
 
@@ -94,7 +94,7 @@ Good to know:
 
 ## What is installed
 
-`InstalledStore` is in `Sources/BrewskiCore/Installed/`. There is one, made in `AppDelegate` and handed to `RootView` as `installed`. Ask it, and don't read the installed list yourself.
+`InstalledStore` is in `Sources/BrewskiCore/Installed/`. There is one, made in `AppDelegate`. Views get it as `changes.installed`. Ask it, and don't read the installed list yourself.
 
 ```swift
 switch installed.state(of: item.id) {
@@ -124,6 +124,34 @@ To pretend that things are installed, see the top of `scripts/fake-brew`. In a f
 BREWSKI_BREW_PATHS=/some/folder/brew BREWSKI_FAKE_BREW=/some/folder/brew scripts/run.sh --debug
 ```
 
+## Changing something
+
+`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed and the `Installer`. A new kind of change, such as uninstalling, gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
+
+These parts are meant for every kind of change. The logic is in `Sources/BrewskiCore/Changes/`, the views are in `Sources/Brewski/Changes/`:
+
+| | |
+| --- | --- |
+| `item.id.kind.brewOption` | `--cask` or `--formula`. Always pass it. |
+| `DryRun` | Reads what `install` and `upgrade` print with `--dry-run`. `nil` if there is anything in it that it doesn't know. `uninstall` prints something else. |
+| `BrewProblem` | The failures Brewski has words for. To add one: a case, a line in `rules`, its `explanation` and a test. |
+| `JobReport` | What became of a job, in plain words. Give `queue.add` a `report` closure and the activity area shows it. |
+| `ConfirmationSheet` | The question before anything changes, with `PartList` for what else is affected and `HomebrewWords` for output. |
+| `BusyMark` | Waiting, Working and so on, instead of a button. |
+
+### Installing
+
+1. `installer.state(of: item)` decides between a button, a mark and nothing. "Not known yet" never looks like "not installed".
+2. `installer.ask(about: item)` runs `brew install --dry-run`, and `InstallSheet` shows the `InstallAnswer`. If Brewski can't make sense of it, it shows Homebrew's words and claims nothing.
+3. `installer.confirm()` adds the job. Afterwards `JobReport` compares with what is really installed, because Homebrew's word isn't enough.
+
+Things Homebrew does that you wouldn't expect:
+
+- **`brew install someone/tools/thing` without a terminal approves that source, without asking.** The dry run doesn't: it fails if the source isn't approved. So an install may only follow a dry run that worked.
+- The dry run says nothing about disabled items, so Brewski refuses those itself.
+- Installing can also upgrade the item, and clean up old files and extras nobody needs. `BrewCommand.install` turns both off.
+- Never use `--force` or `--adopt`: they replace what someone put there on their own.
+
 ## Trying commands
 
 To try commands without touching Homebrew, `scripts/fake-brew` stands in for `brew`. This adds a Try menu, in debug builds only:
@@ -131,6 +159,8 @@ To try commands without touching Homebrew, `scripts/fake-brew` stands in for `br
 ```bash
 BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 ```
+
+**To try installing, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the Install buttons use the real Homebrew. In such a folder installing works and changes `installed.json`. Files called `case-<name>` make it bring extras, take long or go wrong; the top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
 
 ## Things that will catch you out
 
@@ -142,4 +172,4 @@ BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 ## Rules
 
 - **Plain words in the interface.** "Apps" for casks, "Command-line tools" for formulae. No Homebrew jargon.
-- **Leave Homebrew alone.** Tests and Browse only read. Tests of commands use `scripts/fake-brew`. Nothing may install, remove or update packages before the [checkpoint](https://github.com/Giorgosfl/brewski/issues/5) is confirmed.
+- **Leave Homebrew alone.** The [checkpoint](https://github.com/Giorgosfl/brewski/issues/5) is confirmed, so the app may install, remove and update, but only after someone confirmed it there. Tests and trials still never change the real Homebrew: they use `scripts/fake-brew`. With the real one, only commands that read and `--dry-run` are fine, with `HOMEBREW_NO_AUTO_UPDATE=1`.

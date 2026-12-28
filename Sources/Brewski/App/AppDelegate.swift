@@ -4,9 +4,20 @@ import BrewskiCore
 /// Makes sure Brewski doesn't quit halfway through something, and doesn't leave `brew` behind.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let homebrew = HomebrewModel(locator: .forApp)
+    let catalog = CatalogStore(provider: HomebrewCatalog())
     let queue = BrewQueue()
     /// Made here and not in the window, because jobs go on when the window is closed.
     private(set) lazy var installed = InstalledStore(queue: queue) { [homebrew] in homebrew.runner }
+    private(set) lazy var changes = Changes(
+        queue: queue,
+        installed: installed,
+        installer: Installer(
+            queue: queue,
+            installed: installed,
+            runner: { [homebrew] in homebrew.runner },
+            lookUp: { [catalog] in catalog.item($0) }
+        )
+    )
 
     private var isClosing = false
     private var terminationSignal: (any DispatchSourceSignal)?

@@ -8,8 +8,10 @@ import SwiftUI
 /// on screen. Long lines are cut into rows beforehand, so every row is equally high.
 struct OutputTable: NSViewRepresentable {
     let output: BrewOutput
+    /// For something that is still being written. Otherwise it starts at the top.
+    var followsEnd = true
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(followsEnd: followsEnd) }
 
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
 
@@ -29,7 +31,10 @@ struct OutputTable: NSViewRepresentable {
         private var output = BrewOutput()
         private var rows = OutputRows()
 
-        override init() {
+        private let followsEnd: Bool
+
+        init(followsEnd: Bool) {
+            self.followsEnd = followsEnd
             super.init()
             table.addTableColumn(NSTableColumn(identifier: OutputCell.identifier))
             table.headerView = nil
@@ -66,7 +71,7 @@ struct OutputTable: NSViewRepresentable {
             let visible = scrollView.contentView.bounds
             guard visible.width > 0 else { return }
             // Follow the end, unless someone scrolled up to read.
-            let isAtEnd = visible.maxY >= table.frame.height - table.rowHeight
+            let isAtEnd = followsEnd && visible.maxY >= table.frame.height - table.rowHeight
             let columns = Int((visible.width - Self.margins) / Self.characterWidth)
 
             let dropped = rows.show(output, columns: columns)
