@@ -34,7 +34,10 @@ struct SecurityView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if security.lastScanned != nil {
-            withoutInstalled
+            // There is a result, but nothing to match it with.
+            InstalledUnknownView(
+                changes: changes, homebrew: homebrew,
+                consequence: "Without that, Brewski can't tell whether the last security check still applies.")
         } else {
             beforeFirstScan
         }
@@ -65,28 +68,6 @@ struct SecurityView: View {
             Button(security.problem == nil ? "Check for Security Problems" : "Try Again", action: security.scan)
                 .buttonStyle(.borderedProminent)
                 .disabled(!security.canScan)
-        }
-    }
-
-    /// There is a result, but nothing to match it with.
-    @ViewBuilder private var withoutInstalled: some View {
-        if changes.installed.problem != nil, !changes.installed.isRefreshing {
-            ContentUnavailableView {
-                Label("Couldn't check what is installed", systemImage: "exclamationmark.triangle")
-            } description: {
-                Text("Without that, Brewski can't tell whether the last security check still applies.")
-            } actions: {
-                Button("Try Again") { changes.installed.startRefresh() }
-            }
-        } else if case .notWorking = homebrew.status {
-            ContentUnavailableView(
-                "Couldn't check what is installed",
-                systemImage: "exclamationmark.triangle",
-                description: Text("Homebrew isn't responding.")
-            )
-        } else {
-            ProgressView("Looking at what is installed…")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
