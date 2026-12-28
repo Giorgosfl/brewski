@@ -143,9 +143,30 @@ BREWSKI_BREW_PATHS=/some/folder/brew BREWSKI_FAKE_BREW=/some/folder/brew scripts
 
 **Starting Brewski can run `brew update`.** A debug build only does that by itself when `BREWSKI_BREW_PATHS` is set. An optimised build ignores that variable and always uses the real Homebrew, so don't start one to try something out.
 
+## Known security problems
+
+`SecurityStore` is in `Sources/BrewskiCore/Security/`, the views are in `Sources/Brewski/Health/Security/`. Views get it as `changes.security`.
+
+| | |
+| --- | --- |
+| Look | `brew vulns --json`, with `HOMEBREW_NO_AUTO_UPDATE=1` |
+| Who gets asked | OSV.dev, run by Google: source addresses and versions of the tools. GitHub, in some cases, about fixes |
+
+- **Only `scan()` does it, and only the button calls that.** It sends something out, so Brewski never does it by itself. What is sent is in `SecurityPrivacy`. Change that when Homebrew changes.
+- **The exit code says little.** It is 1 when something was found, when something couldn't be looked at and when it failed. `SecurityAnswer` decides: it can only be made from an answer that has every field and doesn't contradict itself. Anything else is a failed scan. The old result then stays, with its own date.
+- **What wasn't checked is never called safe.** That is what Homebrew skipped, couldn't read or only looked up in its newest version, all apps, and what was installed or changed since. `SecurityReport` matches the last scan with what is installed now, by name and version. If Homebrew's count is lower than it should be, the coverage line says how many are missing.
+- A scan runs beside the queue, so changes can go on. What is installed is read before and after. What isn't the same both times, or had a job in between, counts as not checked. It does wait for a `brew update` that is going on.
+- The last good result is in `Caches/<bundle identifier>/Security/security.json`. A file that can't be read counts as never checked. Raise `SavedSecurityScan.format` when what is in it changes.
+
+**Whether an update helps** is `SecurityFix`. It says yes only if that is certain from the version numbers in `fixed_versions`. A fix in 3.1.8 doesn't have to be in 3.2.0, which may have come out earlier, so then the answer is "not known". `ReleaseNumber.comesAfter` has the rule. Commits in that list are never shown as versions.
+
+To add something else to Health, add a case to `HealthArea` and a view to `HealthView`. The switch between them appears by itself. The lists are a `CatalogTable` whose sections have their own `purpose`, so only the rows on screen are made.
+
+To try it, put a `vulns.txt` in a folder as in [What is installed](#what-is-installed). A word in `vulns-case` makes the whole scan slow or go wrong. The top of `scripts/fake-brew` explains both.
+
 ## Changing something
 
-`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed and what is outdated, the `Installer`, the `Uninstaller` and the `Updater`. A new kind of change gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
+`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed, what is outdated and the known security problems, the `Installer`, the `Uninstaller` and the `Updater`. A new kind of change gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
 
 These parts are meant for every kind of change. The logic is in `Sources/BrewskiCore/Changes/`, the views are in `Sources/Brewski/Changes/`:
 
