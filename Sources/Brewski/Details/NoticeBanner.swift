@@ -87,7 +87,7 @@ private struct ReplacementButton: View {
 }
 
 extension OpenPage {
-    fileprivate func replacement(
+    func replacement(
         _ id: CatalogItem.ID?, for original: CatalogItem.ID, _ changes: Changes
     ) -> SuggestedReplacement? {
         id.map {

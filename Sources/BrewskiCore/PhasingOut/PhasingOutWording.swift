@@ -54,7 +54,7 @@ extension PhasingOutReport.Entry {
     }
 
     /// What the person can do about it. Never suggests removing something that others need.
-    /// - Parameter hasReplacement: Whether Homebrew suggests something that isn't being dropped itself.
+    /// - Parameter hasReplacement: Whether Homebrew suggests something that is worth trying.
     public func advice(hasReplacement: Bool) -> String {
         if let neededByText { return "\(neededByText) Leave it in place until nothing needs it any more." }
         if hasReplacement {

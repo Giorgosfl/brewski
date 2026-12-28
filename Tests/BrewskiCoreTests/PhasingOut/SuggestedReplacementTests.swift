@@ -69,6 +69,15 @@ import Testing
         #expect(suggest(new, in: CatalogContents(), isLoading: true).name == "sample-new")
     }
 
+    @Test func whetherItIsWorthTrying() {
+        let new = item("sample-new"), deprecated = item("sample-new", deprecation: .init())
+        #expect(suggest(new, in: catalog([new])).isWorthTrying)
+        #expect(!suggest(deprecated, in: catalog([deprecated])).isWorthTrying)
+        #expect(!suggest(new, in: catalog([])).isWorthTrying)
+        // Homebrew does suggest it, and nothing is known against it.
+        #expect(suggest(new, in: CatalogContents()).isWorthTrying)
+    }
+
     @Test func lookAlikesGetTheirNameInHomebrew() {
         let new = item("sample-new", "Sample", .app), other = item("sample-new@beta", "Sample", .app)
         #expect(suggest(new, in: catalog([new, other])).text.contains("using Sample (sample-new) instead"))

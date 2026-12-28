@@ -17,6 +17,15 @@ public struct SuggestedReplacement: Hashable, Sendable {
         if case .listed(let item) = listing { item.displayName } else { id.token }
     }
 
+    /// Not when it is being dropped too, or gone. Without the list nothing speaks against it.
+    public var isWorthTrying: Bool {
+        switch listing {
+        case .listed(let item): !item.isDeprecated && !item.isDisabled
+        case .notListed: false
+        case .unknown: true
+        }
+    }
+
     /// - Parameters:
     ///   - original: What it would replace.
     ///   - installed: Whether the replacement is here already.

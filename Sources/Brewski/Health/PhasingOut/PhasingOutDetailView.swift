@@ -47,12 +47,9 @@ struct PhasingOutDetailView: View {
         }
     }
 
-    /// Only one that can be looked at, and that isn't being dropped too.
     private func hasReplacement(_ entry: PhasingOutReport.Entry) -> Bool {
         let item = entry.installed.item
-        guard let id = NoticeWording(item, isGone: entry.isGone)?.replacement,
-              let replacement = openPage?.catalog.item(id)
-        else { return false }
-        return !replacement.isDeprecated && !replacement.isDisabled
+        let id = NoticeWording(item, isGone: entry.isGone)?.replacement
+        return openPage?.replacement(id, for: item.id, changes)?.isWorthTrying ?? false
     }
 }
