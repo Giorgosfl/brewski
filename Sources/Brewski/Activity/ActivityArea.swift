@@ -10,7 +10,7 @@ struct ActivityArea: View {
     @ViewState private var chosen: BrewJob.ID?
 
     var body: some View {
-        if let latest = queue.current ?? queue.ended.last {
+        if let latest {
             VStack(spacing: 0) {
                 Divider()
                 ActivitySummary(queue: queue, job: latest, showsDetails: $showsDetails)
@@ -34,6 +34,12 @@ struct ActivityArea: View {
             }
             .background(.bar)
         }
+    }
+
+    /// Looking for updates has a place of its own. It is only shown here when something waits for it.
+    private var latest: BrewJob? {
+        if let current = queue.current, !current.isRoutine || !queue.waiting.isEmpty { return current }
+        return queue.ended.last
     }
 
     private func shown(_ latest: BrewJob) -> BrewJob {

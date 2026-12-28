@@ -1,4 +1,3 @@
-import AppKit
 import BrewskiCore
 import SwiftUI
 
@@ -23,8 +22,7 @@ private struct UninstallSheet: View {
     let uninstaller: Uninstaller
     let showsToken: Bool
 
-    /// Names on disk of the apps that are open now.
-    @ViewState private var openApps = Self.runningApps
+    @ViewState private var openApps = Set.openApps
 
     private var item: CatalogItem { check.item.item }
 
@@ -32,19 +30,10 @@ private struct UninstallSheet: View {
         ConfirmationSheet(title: title, action: action, cancel: uninstaller.cancel) {
             VStack(alignment: .leading, spacing: 12) { content }
         }
+        .keepsUp(withOpenApps: $openApps)
         .onChange(of: check.answer == nil) { _, isLooking in
             if !isLooking { AccessibilityNotification.Announcement(announcement).post() }
         }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { _ in
-            openApps = Self.runningApps
-        }
-        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)) { _ in
-            openApps = Self.runningApps
-        }
-    }
-
-    private static var runningApps: Set<String> {
-        Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleURL?.lastPathComponent })
     }
 
     private var title: String {

@@ -14,6 +14,7 @@ struct RootView: View {
         NavigationSplitView {
             List(AppSection.allCases, selection: $section) { section in
                 Label(section.title, systemImage: section.symbol)
+                    .badge(section == .updates ? changes.updates.count : 0)
             }
             .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
             .safeAreaInset(edge: .bottom) {
@@ -31,9 +32,13 @@ struct RootView: View {
         .frame(minWidth: 860, minHeight: 480)
         .installQuestion(changes.installer, lookAlikes: catalog.lookAlikes)
         .uninstallQuestion(changes.uninstaller, lookAlikes: lookAlikes)
+        .updateQuestion(changes.updater, changes.updates, lookAlikes: lookAlikes)
         .task { await homebrew.refresh() }
         // As soon as Homebrew is found, also when that is later than the start.
-        .task(id: homebrew.runner) { await changes.installed.refresh() }
+        .task(id: homebrew.runner) {
+            await changes.installed.refresh()
+            changes.checkForUpdatesIfDue()
+        }
         // Loaded here, not in Browse, so changing section doesn't interrupt it.
         .task { await catalog.load() }
     }
@@ -50,7 +55,7 @@ struct RootView: View {
         case .installed:
             InstalledView(changes: changes, catalog: catalog, homebrew: homebrew)
         case .updates:
-            ComingSoonView(section: .updates, message: "This is where you'll find new versions of what you've installed.")
+            UpdatesView(changes: changes, catalog: catalog, homebrew: homebrew)
         case .health:
             ComingSoonView(section: .health, message: "This is where you'll see anything that needs your attention, such as security problems.")
         }

@@ -29,7 +29,7 @@ struct CatalogTable: NSViewRepresentable {
     let lookAlikes: Set<CatalogItem.ID>
     /// To mark what is installed. `nil` while that isn't known.
     let installed: InstalledContents?
-    var showsInstalledVersion = false
+    var purpose = CatalogRow.Purpose.browse
     /// Rows look up here what is happening to their item, and update by themselves when it changes.
     let changes: Changes
     let place: Place
@@ -75,7 +75,7 @@ struct CatalogTable: NSViewRepresentable {
         private var sections: [Section] = []
         private var lookAlikes: Set<CatalogItem.ID> = []
         private var installed: InstalledContents?
-        private var showsInstalledVersion = false
+        private var purpose = CatalogRow.Purpose.browse
         private var place = Place.startsOver(unlessChanged: 0)
         /// The table also reports selections made from code. Those aren't the person's choice.
         private var isUpdating = false
@@ -92,7 +92,7 @@ struct CatalogTable: NSViewRepresentable {
             let marksChanged = new.lookAlikes != lookAlikes || new.installed != installed
             lookAlikes = new.lookAlikes
             installed = new.installed
-            showsInstalledVersion = new.showsInstalledVersion
+            purpose = new.purpose
             // Quick when nothing changed, because both are then the same arrays in memory.
             if new.sections != sections {
                 let isNewSearch = new.place != .stays && new.place == place
@@ -200,7 +200,7 @@ struct CatalogTable: NSViewRepresentable {
                 item: item,
                 showsToken: lookAlikes.contains(item.id),
                 installed: installed?.item(item.id),
-                showsInstalledVersion: showsInstalledVersion,
+                purpose: purpose,
                 changes: changes
             )
         }
@@ -294,7 +294,7 @@ private final class CatalogCell: NSTableCellView {
         let item: CatalogItem
         let showsToken: Bool
         let installed: InstalledItem?
-        let showsInstalledVersion: Bool
+        let purpose: CatalogRow.Purpose
         let changes: Changes
         var isHighlighted = false
 
@@ -303,7 +303,7 @@ private final class CatalogCell: NSTableCellView {
                 item: item,
                 showsToken: showsToken,
                 installed: installed,
-                showsInstalledVersion: showsInstalledVersion,
+                purpose: purpose,
                 changes: changes
             )
                 .environment(\.backgroundProminence, isHighlighted ? .increased : .standard)

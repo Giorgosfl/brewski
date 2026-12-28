@@ -30,7 +30,7 @@ struct UpdateWordingTests {
         #expect(one.consequences(for: "a") == [
             "1 extra comes along, because a needs it.",
             "y gets a newer version too, because a needs that.",
-            "z uses it and is outdated too. Homebrew updates it along with it if it needs that.",
+            "z uses a and is outdated too. Homebrew may update it as well.",
             "h is held and stays as it is. It uses a, and may not work properly with the newer version.",
             "The old versions go once the new ones are there.",
         ])
@@ -39,7 +39,7 @@ struct UpdateWordingTests {
         many.followers = [part("z"), part("w")]
         #expect(many.consequences(for: nil).prefix(2) == [
             "2 extras come along, because a newer version needs them.",
-            "2 other things use it and are outdated too. Homebrew updates those along with it if they need that.",
+            "2 other things use something that is updated and are outdated too. Homebrew may update those as well.",
         ])
     }
 

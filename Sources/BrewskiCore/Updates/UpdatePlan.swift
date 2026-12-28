@@ -65,7 +65,7 @@ extension UpdatePlan {
             unavailableText,
             extrasText(name),
             neededText(name),
-            followersText,
+            followersText(name),
             heldText(name),
             phasingOut.isEmpty
                 ? nil : "Homebrew is phasing out \(phasingOut.asList), so there may be no more updates after this.",
@@ -113,11 +113,12 @@ extension UpdatePlan {
         }
     }
 
-    private var followersText: String? {
-        switch followers.count {
+    private func followersText(_ name: String?) -> String? {
+        let used = name ?? "something that is updated"
+        return switch followers.count {
         case 0: nil
-        case 1: "\(followers[0].displayName) uses it and is outdated too. Homebrew updates it along with it if it needs that."
-        case let count: "\(count) other things use it and are outdated too. Homebrew updates those along with it if they need that."
+        case 1: "\(followers[0].displayName) uses \(used) and is outdated too. Homebrew may update it as well."
+        case let count: "\(count) other things use \(used) and are outdated too. Homebrew may update those as well."
         }
     }
 
