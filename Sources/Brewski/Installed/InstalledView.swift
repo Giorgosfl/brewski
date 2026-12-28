@@ -13,13 +13,6 @@ struct InstalledView: View {
 
     var body: some View {
         SectionPage(title: "Installed", subtitle: subtitle) {
-            // Nothing to see, because Brewski looks by itself whenever it changes something.
-            Button("Look Again") { installed.startRefresh() }
-                .keyboardShortcut("r")
-                .opacity(0)
-                .frame(width: 0, height: 0)
-                .accessibilityHidden(true)
-        } content: {
             if let contents = installed.contents {
                 VStack(alignment: .leading, spacing: 0) {
                     if let problem = installed.problem {

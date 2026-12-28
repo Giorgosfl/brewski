@@ -47,7 +47,6 @@ struct UpdatesView: View {
 
     private var checkButton: some View {
         Button("Check Now", systemImage: "arrow.clockwise", action: check)
-            .keyboardShortcut("r")
             .disabled(!updates.canCheck)
             .help("Get the newest list of versions from Homebrew")
     }
