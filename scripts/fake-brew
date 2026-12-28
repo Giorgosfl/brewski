@@ -126,6 +126,28 @@
 # `source-delay` is how long it takes to say something about a source. Every real `trust` and `untrust` is
 # added to `approvals`, if that file is there.
 #
+# Homebrew itself can be broken too. `version` is what it says its version is. A word in `version-case`:
+#   breaks, tools-missing, no-access
+#                        it ends with an error: one nobody has seen before, or one people really meet
+#   silent               never answers
+#   garbled              answers something that Homebrew doesn't say
+#   once                 fails one time, as while Homebrew replaces its own files. Takes the file away
+#   no-history           doesn't know its own version
+# Every time it is asked is added to `versions`, if that file is there.
+# To have no Homebrew at all, take the link away. Put it back, and Homebrew is there again.
+#
+# Its check of itself, `doctor`, finds nothing, unless words in `doctor-case` say otherwise:
+#   harmless, problem, new
+#                        finds something that does no harm, that does, or that nobody has seen before.
+#                        Several words make it find several things
+#   tier                 says at the end how much help there is for this Mac
+# or it goes another way altogether, with one word:
+#   breaks               fails before it has found anything
+#   cut-off              fails after it has found something
+#   garbled              ends well, and says something nobody has seen before
+#   slow                 takes a minute. For stopping
+# Every check is added to `doctors`, if that file is there. While there is a file `doctor-hold`, it waits.
+#
 # The admin password works there too, for installing, uninstalling and updating. It never touches the real
 # `sudo`. Make a link called `sudo` to `.build/debug/PretendSudo`, and put the SHA-256 of a password you
 # made up in `sudo-password`. Never use a real one:
@@ -1099,9 +1121,68 @@ info_of_apps() {
     echo "{\"formulae\": [], \"casks\": [${entries[*]}]}"
 }
 
+# --version
+version() {
+    if [[ -e "$here/versions" ]]; then echo version >>"$here/versions"; fi
+    case "$(cat "$here/version-case" 2>/dev/null)" in
+        breaks) echo "Error: something nobody has seen before" >&2; exit 1 ;;
+        tools-missing)
+            echo "xcrun: error: invalid active developer path (/Library/Developer/CommandLineTools), missing xcrun" >&2
+            exit 1 ;;
+        no-access) echo "$0: line 200: /somewhere/Library/Homebrew/brew.sh: Permission denied" >&2; exit 126 ;;
+        silent) exec sleep 600 ;;
+        garbled) echo "Tea, Earl Grey, hot" ;;
+        once) rm "$here/version-case"; echo "Error: not now" >&2; exit 1 ;;
+        no-history) echo "Homebrew >=4.3.0 (shallow or no git repository)" ;;
+        *) echo "Homebrew $(cat "$here/version" 2>/dev/null || echo 7.0.23-fake)" ;;
+    esac
+}
+
+# doctor. The findings are in Homebrew's words, and everything in them is made up.
+doctor() {
+    if [[ -e "$here/doctors" ]]; then echo doctor >>"$here/doctors"; fi
+    while [[ -e "$here/doctor-hold" ]]; do sleep 0.02; done
+    local words=() word
+    if [[ -e "$here/doctor-case" ]]; then read -r -a words <"$here/doctor-case"; fi
+    case "${words[0]:-}" in
+        "") echo "Your system is ready to brew."; return ;;
+        breaks) echo "Error: something nobody has seen before" >&2; exit 1 ;;
+        garbled) echo "The kettle is on."; return ;;
+        slow)
+            trap 'exit 130' INT
+            for ((step = 1; step <= 120; step++)); do sleep 0.5; done
+            echo "Your system is ready to brew."
+            return ;;
+    esac
+    {
+        echo "These warnings help Homebrew's maintainers debug issues."
+        echo "If everything is working, ignore them and please do not file an issue."
+        for word in "${words[@]}"; do
+            case "$word" in
+                harmless)
+                    printf '\nWarning: Broken symlinks were found:\n  %s\n\nRemove them with `brew cleanup`\n' \
+                        "/pretend/bin/sample-old" ;;
+                problem)
+                    printf '\nWarning: The following directories are not writable by your user:\n  %s\n\n%s\n  %s\n  %s\n' \
+                        "/pretend/Cellar" "To fix this, run:" "sudo chown -R someone /pretend/Cellar" "chmod u+w /pretend/Cellar" ;;
+                new) printf '\nWarning: The teapot is upside down.\nTurn it over:\n  brew turn teapot\n' ;;
+                cut-off) printf '\nWarning: Broken symlinks were found:\n  %s\n' "/pretend/bin/sample-old"
+                    echo "Error: something nobody has seen before"; exit 1 ;;
+            esac
+        done
+    } >&2
+    if [[ " ${words[*]} " == *" tier "* ]]; then
+        printf 'This is a Tier 3 configuration:\n  https://docs.brew.sh/Support-Tiers#tier-3\n'
+        echo "Do not report any issues to Homebrew/* repositories!"
+    fi
+    exit 1
+}
+
 case "${1:-}" in
     --version)
-        echo "Homebrew 0.0.0-fake" ;;
+        version ;;
+    doctor)
+        doctor ;;
     succeed)
         echo "==> Fetching something"
         echo "==> Done" ;;
