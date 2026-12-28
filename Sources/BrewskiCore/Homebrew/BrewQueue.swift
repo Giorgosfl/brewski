@@ -47,14 +47,17 @@ public final class BrewQueue {
     /// - Parameters:
     ///   - title: What it does in plain words, for example "Install Firefox".
     ///   - item: What it is about, so other parts of the app can find it with `job(for:)`.
+    ///   - report: Puts into words what became of it, once it has ended. It can take its time, for
+    ///     example to wait for `InstalledStore.catchUp()`. Not used while quitting.
     @discardableResult
     public func add(
         _ title: String,
         _ command: BrewCommand,
         for item: CatalogItem.ID? = nil,
-        using runner: BrewRunner
+        using runner: BrewRunner,
+        report: (@MainActor (BrewResult) async -> JobReport)? = nil
     ) -> BrewJob {
-        let job = BrewJob(title: title, command: command, item: item, runner: runner)
+        let job = BrewJob(title: title, command: command, item: item, runner: runner, makeReport: report)
         jobs.append(job)
         if isClosed {
             job.end(BrewResult(outcome: .cancelled, output: BrewOutput()))
@@ -62,6 +65,7 @@ public final class BrewQueue {
             job.whenEnded = { [weak self] job in
                 guard let self, !isClosed else { return }
                 endHandlers.forEach { $0(job) }
+                job.startReport()
             }
             startNext()
         }
@@ -124,20 +128,33 @@ public final class BrewJob: Identifiable {
     /// What it has printed. Updated a few times a second while it runs, and complete once it has ended.
     public private(set) var output = BrewOutput()
 
+    /// What became of it, in words. For jobs that came with a way to tell.
+    public private(set) var report: JobReport?
+    /// It has ended, and `report` will follow in a moment.
+    public private(set) var isReportComing = false
+
     public var outcome: BrewOutcome? {
         if case .ended(let outcome) = state { outcome } else { nil }
     }
 
     @ObservationIgnored private let runner: BrewRunner
+    @ObservationIgnored private var makeReport: (@MainActor (BrewResult) async -> JobReport)?
     @ObservationIgnored private var run: BrewRun?
     @ObservationIgnored fileprivate var whenEnded: ((BrewJob) -> Void)?
     @ObservationIgnored private var waitingForResult: [CheckedContinuation<BrewResult, Never>] = []
 
-    init(title: String, command: BrewCommand, item: CatalogItem.ID?, runner: BrewRunner) {
+    init(
+        title: String,
+        command: BrewCommand,
+        item: CatalogItem.ID?,
+        runner: BrewRunner,
+        makeReport: (@MainActor (BrewResult) async -> JobReport)?
+    ) {
         self.title = title
         self.command = command
         self.item = item
         self.runner = runner
+        self.makeReport = makeReport
     }
 
     /// Waits until it has ended. Can be asked for more than once, also afterwards.
@@ -175,6 +192,17 @@ public final class BrewJob: Identifiable {
             run?.cancel()
         case .stopping, .ended:
             break
+        }
+    }
+
+    /// After the handlers for its end, so the report can count on what they started.
+    fileprivate func startReport() {
+        guard let outcome, let makeReport else { return }
+        self.makeReport = nil
+        isReportComing = true
+        Task {
+            report = await makeReport(BrewResult(outcome: outcome, output: output))
+            isReportComing = false
         }
     }
 

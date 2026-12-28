@@ -6,8 +6,129 @@
 # To pretend that something is installed, make a folder with a link to this script and the answer
 # of `brew info --installed --json=v2` in `installed.json`. Optional next to it: `formulae.txt`
 # and `casks.txt` for `brew list`, and `delay` with how many seconds reading takes.
+#
+# Installing works in such a folder too, and adds the item to `installed.json`. Without anything
+# else it goes well and brings no extras. To change that for one item, put words in a file called
+# `case-<name>`, with `_` for every `/` in the name. The first one is what happens:
+#   well                 it works
+#   slow                 takes a minute, after installing the extras. For cancelling
+#   password, in-the-way, offline, bad-download, breaks
+#                        goes wrong in that way, after the dry run went well
+#   garbled              the dry run says something nobody has seen before
+#   nothing              the dry run finds nothing to do
+#   untrusted, unknown   the dry run itself fails
+# The words after it are the extras. Every real install is added to `installs`, if that file is there.
 set -u
 here="$(dirname "$0")"
+
+# Adds something to `installed.json`. remember <--cask or --formula> <name>
+remember() {
+    if [[ "$1" == --cask ]]; then
+        list=casks
+        entry="{\"token\": \"$2\", \"full_token\": \"$2\", \"name\": [\"$2\"], \"installed\": \"1.0\"}"
+    else
+        list=formulae
+        entry="{\"name\": \"$2\", \"full_name\": \"$2\", \"versions\": {\"stable\": \"1.0\"},
+            \"installed\": [{\"version\": \"1.0\", \"installed_on_request\": ${3:-true}}], \"linked_keg\": \"1.0\"}"
+    fi
+    LIST="$list" ENTRY="$entry" /usr/bin/perl -0pe \
+        's/("$ENV{LIST}"\s*:\s*\[)\s*(\]?)/$1 . $ENV{ENTRY} . ($2 ? "]" : ",")/e' \
+        "$here/installed.json" >"$here/installed.new" && mv "$here/installed.new" "$here/installed.json"
+}
+
+# Homebrew's own headings, for one thing or for several.
+would_install() {
+    echo "==> Would install $1 $2${3:+ for $3}:"
+}
+
+# install [--dry-run] <--cask or --formula> <name>
+install() {
+    local dry="" kind="" name=""
+    for argument in "$@"; do
+        case "$argument" in
+            --dry-run) dry=yes ;;
+            --cask | --formula) kind="$argument" ;;
+            -*) echo "Error: invalid option: $argument" >&2; exit 1 ;;
+            *) name="$argument" ;;
+        esac
+    done
+    if [[ -z "$kind" || -z "$name" ]]; then echo "Error: say what it is" >&2; exit 1; fi
+    local words=(well)
+    if [[ -e "$here/case-${name//\//_}" ]]; then read -r -a words <"$here/case-${name//\//_}"; fi
+    local how="${words[0]}" extras=("${words[@]:1}")
+
+    if [[ -n "$dry" ]]; then
+        sleep "$(cat "$here/dry-delay" 2>/dev/null || echo 0)"
+        case "$how" in
+            garbled) echo "==> The plan"; echo "$name, and who knows what else"; exit 0 ;;
+            nothing) echo "Warning: $name 1.0 is already installed and up-to-date." >&2; exit 0 ;;
+            untrusted)
+                echo "==> Requested packages (full plan requires trust)"
+                echo "$name"
+                echo "Error: Refusing to load formula $name from untrusted tap ${name%/*}." >&2
+                exit 1 ;;
+            unknown) echo "Warning: No available formula with the name \"$name\"." >&2; exit 1 ;;
+        esac
+        local count=${#extras[@]} word=dependencies
+        if [[ $count == 1 ]]; then word=dependency; fi
+        if [[ "$kind" == --cask ]]; then
+            would_install 1 cask
+            echo "$name"
+            if [[ $count -gt 0 ]]; then
+                would_install "$count" "$word" "$name"
+                echo "${extras[*]}"
+            fi
+        else
+            would_install 1 formula
+            echo "$name 1.0 (1.6MB)"
+            echo "==> Downloading https://example.com/$name/manifests/1.0"
+            echo "Already downloaded: /nowhere/$name-1.0.bottle_manifest.json"
+            if [[ $count -gt 0 ]]; then
+                would_install "$count" "$word" "$name"
+                for extra in "${extras[@]}"; do printf '%-24s  1.0\n' "$extra"; done
+            fi
+        fi
+        exit 0
+    fi
+
+    if [[ -e "$here/installs" ]]; then echo "$*" >>"$here/installs"; fi
+    echo "==> Fetching downloads for: $name"
+    sleep "$(cat "$here/install-delay" 2>/dev/null || echo 0)"
+    case "$how" in
+        offline)
+            echo "Error: Download failed: https://example.com/$name" >&2
+            echo "curl: (6) Could not resolve host: example.com" >&2
+            exit 1 ;;
+        bad-download)
+            echo "Error: $name reports different checksum: 1234" >&2
+            exit 1 ;;
+    esac
+    if [[ ${#extras[@]} -gt 0 ]]; then
+        for extra in "${extras[@]}"; do
+            echo "==> Installing dependency: $extra"
+            remember --formula "$extra" false
+        done
+    fi
+    case "$how" in
+        slow)
+            trap 'echo "One sec, cleaning up..."; sleep 0.3; exit 130' INT
+            for ((step = 1; step <= 120; step++)); do echo "==> Step $step of 120"; sleep 0.5; done ;;
+        password)
+            echo "==> Running installer for $name with \`sudo\` (which may request your password)..."
+            echo "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper" >&2
+            echo "sudo: a password is required" >&2
+            echo "Error: $name: Failure while executing; \`/usr/bin/sudo -u root -- /usr/sbin/installer\` exited with 1." >&2
+            exit 1 ;;
+        in-the-way)
+            echo "Error: $name: It seems there is already an App at '/Applications/$name.app'." >&2
+            exit 1 ;;
+        breaks)
+            echo "Error: $name: something nobody has seen before" >&2
+            exit 1 ;;
+    esac
+    remember "$kind" "$name"
+    echo "$name was successfully installed!"
+}
 
 case "${1:-}" in
     --version)
@@ -36,6 +157,9 @@ case "${1:-}" in
             --formula) cat "$here/formulae.txt" 2>/dev/null || true ;;
             --cask) cat "$here/casks.txt" 2>/dev/null || true ;;
         esac ;;
+    install)
+        shift
+        install "$@" ;;
     # Changes what is installed to what is in another folder. becomes <folder> [exit code]
     becomes)
         echo "==> Changing what is installed"
