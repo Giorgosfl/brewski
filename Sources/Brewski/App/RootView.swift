@@ -57,7 +57,7 @@ struct RootView: View {
         case .updates:
             UpdatesView(changes: changes, catalog: catalog, homebrew: homebrew)
         case .health:
-            ComingSoonView(section: .health, message: "This is where you'll see anything that needs your attention, such as security problems.")
+            HealthView(changes: changes, catalog: catalog, homebrew: homebrew)
         }
     }
 }

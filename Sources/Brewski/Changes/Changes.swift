@@ -12,6 +12,8 @@ struct Changes {
     let uninstaller: Uninstaller
     let updates: UpdateStore
     let updater: Updater
+    /// Changes nothing, but what it says is about the same items, and everything that shows those needs it.
+    let security: SecurityStore
 
     /// What is happening to an item right now, whatever kind of job it is.
     func activity(of id: CatalogItem.ID) -> ItemActivity? {

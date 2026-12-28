@@ -12,6 +12,8 @@ struct CatalogTable: NSViewRepresentable {
     struct Section: Equatable {
         var title: String?
         let items: [CatalogItem]
+        /// When these rows are for something else than the rest of the table.
+        var purpose: CatalogRow.Purpose?
 
         /// How many rows it takes, title included.
         var rowCount: Int { items.count + (title == nil ? 0 : 1) }
@@ -111,20 +113,22 @@ struct CatalogTable: NSViewRepresentable {
         /// Only the rows that exist. The others are made with the right marks when they are needed.
         private func updateRows() {
             table.enumerateAvailableRowViews { rowView, row in
-                guard let item = self.item(at: row), let cell = rowView.view(atColumn: 0) as? CatalogCell else { return }
-                cell.content = self.content(for: item)
+                guard let content = self.content(at: row), let cell = rowView.view(atColumn: 0) as? CatalogCell else { return }
+                cell.content = content
             }
         }
 
         // MARK: Rows
 
         /// `nil` for a title.
-        private func item(at row: Int) -> CatalogItem? {
+        private func item(at row: Int) -> CatalogItem? { entry(at: row)?.item }
+
+        private func entry(at row: Int) -> (item: CatalogItem, section: Section)? {
             var index = row
             for section in sections {
                 if index < section.rowCount {
                     if section.title != nil { index -= 1 }
-                    return section.items.indices.contains(index) ? section.items[index] : nil
+                    return section.items.indices.contains(index) ? (section.items[index], section) : nil
                 }
                 index -= section.rowCount
             }
@@ -186,8 +190,7 @@ struct CatalogTable: NSViewRepresentable {
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-            guard let item = item(at: row) else { return title(at: row).map(TitleCell.init) }
-            let content = content(for: item)
+            guard let content = content(at: row) else { return title(at: row).map(TitleCell.init) }
             if let cell = tableView.makeView(withIdentifier: CatalogCell.identifier, owner: nil) as? CatalogCell {
                 cell.content = content
                 return cell
@@ -195,12 +198,14 @@ struct CatalogTable: NSViewRepresentable {
             return CatalogCell(content)
         }
 
-        private func content(for item: CatalogItem) -> CatalogCell.Content {
-            CatalogCell.Content(
+        /// `nil` for a title.
+        private func content(at row: Int) -> CatalogCell.Content? {
+            guard let (item, section) = entry(at: row) else { return nil }
+            return CatalogCell.Content(
                 item: item,
                 showsToken: lookAlikes.contains(item.id),
                 installed: installed?.item(item.id),
-                purpose: purpose,
+                purpose: section.purpose ?? purpose,
                 changes: changes
             )
         }

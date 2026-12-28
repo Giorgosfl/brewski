@@ -26,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             updates: updates,
             runner: { [homebrew] in homebrew.runner },
             lookUp: { [catalog] in catalog.item($0) }
-        )
+        ),
+        security: SecurityStore(queue: queue, installed: installed, updates: updates) { [homebrew] in homebrew.runner }
     )
 
     private var isClosing = false
@@ -58,13 +59,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard queue.isBusy else { return .terminateNow }
-        // Looking for updates can be stopped without asking.
+        guard queue.isBusy || changes.security.activity != nil else { return .terminateNow }
+        // Looking for updates or security problems can be stopped without asking.
         guard isClosing || !queue.isBusyWithChanges || confirmStopping() else { return .terminateCancel }
         // It may have finished while the question was open.
-        guard queue.isBusy else { return .terminateNow }
+        guard queue.isBusy || changes.security.activity != nil else { return .terminateNow }
         Task {
-            await queue.close()
+            await stopEverything()
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -75,9 +76,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isClosing = true
         // Not `terminate` straight away: a question that is still open would block it.
         Task {
-            await queue.close()
+            await stopEverything()
             exit(0)
         }
+    }
+
+    /// Both are asked to stop at the same time, so quitting takes as long as the slowest and not longer.
+    private func stopEverything() async {
+        changes.security.stop()
+        await queue.close()
+        await changes.security.close()
     }
 
     private func confirmStopping() -> Bool {

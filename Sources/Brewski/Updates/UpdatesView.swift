@@ -130,11 +130,7 @@ struct UpdatesView: View {
     }
 
     private var lastChecked: String {
-        guard let date = updates.lastChecked else { return "Not checked by Brewski yet" }
-        let time = date.formatted(date: .omitted, time: .shortened)
-        if Calendar.current.isDateInToday(date) { return "Last checked today at \(time)" }
-        if Calendar.current.isDateInYesterday(date) { return "Last checked yesterday at \(time)" }
-        return "Last checked on \(date.formatted(date: .abbreviated, time: .shortened))"
+        updates.lastChecked.map { "Last checked \($0.inWords)" } ?? "Not checked by Brewski yet"
     }
 
     private var nothingToUpdate: some View {
