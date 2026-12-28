@@ -5,7 +5,8 @@ extension Vulnerability.Severity {
         case .high: "High"
         case .medium: "Medium"
         case .low: "Low"
-        case .unknown: "Severity unknown"
+        // The database doesn't say how bad it is.
+        case .unknown: "Not rated"
         }
     }
 }
@@ -24,7 +25,7 @@ extension Vulnerability {
 
 extension SecurityReport.Problem {
     public var countText: String {
-        vulnerabilities.count == 1 ? "1 known problem" : "\(vulnerabilities.count.formatted()) known problems"
+        vulnerabilities.count == 1 ? "1 known security problem" : "\(vulnerabilities.count.formatted()) known security problems"
     }
 
     /// For the second line of a row.
@@ -51,10 +52,11 @@ extension SecurityReport.Problem {
                 : "Updating to \(version) should fix all \(vulnerabilities.count.formatted())."
         }
         if summary.fixedCount > 0 {
+            let others = vulnerabilities.count - summary.fixedCount == 1 ? "the other one" : "the others"
             return "Updating to \(version) should fix \(summary.fixedCount.formatted()) of the "
-                + "\(vulnerabilities.count.formatted()). For the others, Homebrew doesn't say."
+                + "\(vulnerabilities.count.formatted()). For \(others) that isn't known."
         }
-        return "There is a newer version, \(version), but Homebrew doesn't say whether it fixes \(isOne ? "this" : "these")."
+        return "There is a newer version, \(version), but it isn't known whether it fixes \(isOne ? "this" : "these")."
     }
 
     /// The same for in a row.

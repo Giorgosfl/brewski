@@ -14,7 +14,7 @@ struct SeverityBadge: View {
             .background(background, in: .rect(cornerRadius: 6))
             // The label adds nothing but the word itself, so say what it is about.
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(severity == .unknown ? severity.title : "Severity: \(severity.title)")
+            .accessibilityLabel("Severity: \(severity.title)")
             .accessibilityAddTraits(.isStaticText)
     }
 

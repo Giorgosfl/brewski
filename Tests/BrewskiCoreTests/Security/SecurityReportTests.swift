@@ -173,9 +173,9 @@ import Testing
         #expect(try advice([["2.0"]], new: "2.0") == ("Updating to 2.0 should fix this.", "Update should fix this"))
         #expect(try advice([["2.0"], ["2.0.0"]], new: "2.0").0 == "Updating to 2.0 should fix all 2.")
         #expect(try advice([["2.0"], ["3.0"]], new: "2.0")
-            == ("Updating to 2.0 should fix 1 of the 2. For the others, Homebrew doesn't say.", "Update should fix 1 of 2"))
+            == ("Updating to 2.0 should fix 1 of the 2. For the other one that isn't known.", "Update should fix 1 of 2"))
         #expect(try advice([[Sample.commit]], new: "2.0")
-            == ("There is a newer version, 2.0, but Homebrew doesn't say whether it fixes this.", "Update may not fix this"))
+            == ("There is a newer version, 2.0, but it isn't known whether it fixes this.", "Update may not fix this"))
         #expect(try advice([["2.0"]], new: nil) == ("Homebrew has no newer version yet.", "No newer version yet"))
         #expect(try advice([["2.0"]], new: nil, isKnown: false).1 == "Updates not known")
     }

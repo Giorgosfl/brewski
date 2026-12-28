@@ -24,7 +24,9 @@ struct SecurityDetailView: View {
                         Text(problem.countText).font(.headline).accessibilityAddTraits(.isHeader)
                         // By position, because nothing says that names are unique.
                         ForEach(problem.vulnerabilities.indices, id: \.self) { index in
-                            VulnerabilityRow(vulnerability: problem.vulnerabilities[index])
+                            let vulnerability = problem.vulnerabilities[index]
+                            VulnerabilityRow(
+                                vulnerability: vulnerability, fix: changes.security.fix(for: vulnerability, of: problem))
                         }
                     } else if let reason = report.reason(of: installed.id) {
                         explanation(of: reason)
@@ -109,6 +111,7 @@ struct SecurityDetailView: View {
 /// One known problem, with a link to read more.
 private struct VulnerabilityRow: View {
     let vulnerability: Vulnerability
+    let fix: SecurityFix
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -131,7 +134,11 @@ private struct VulnerabilityRow: View {
             }
             Text(vulnerability.summary ?? "The database gives no description.").textSelection(.enabled)
             Group {
-                Text(vulnerability.fixText)
+                if case .available(let version, _) = fix {
+                    Text("\(vulnerability.fixText) The update to \(version) should have it.")
+                } else {
+                    Text(vulnerability.fixText)
+                }
                 if !vulnerability.aliases.isEmpty {
                     Text("Also known as \(vulnerability.aliases.joined(separator: ", "))")
                 }
