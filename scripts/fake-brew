@@ -976,6 +976,8 @@ case "${1:-}" in
         exit "${3:-0}" ;;
     # slow <steps> <seconds per step>
     slow)
+        # Otherwise bash goes on if it is stopped just between two sleeps.
+        trap 'exit 130' INT
         for ((step = 1; step <= ${2:-20}; step++)); do
             echo "==> Step $step of ${2:-20}"
             sleep "${3:-0.5}"
