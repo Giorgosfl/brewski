@@ -4,6 +4,8 @@ import SwiftUI
 enum ConfirmationAction {
     /// Says yes, with these words on the button. `nil` while there is nothing to say yes to yet.
     case confirm(String, (() -> Void)?)
+    /// The same for something that can't be undone. The Return key doesn't say yes to that.
+    case confirmRemoval(String, (() -> Void)?)
     /// There is nothing to say yes to, but trying again may help.
     case tryAgain(() -> Void)
 }
@@ -31,6 +33,11 @@ struct ConfirmationSheet<Content: View>: View {
                         .keyboardShortcut(.cancelAction)
                     Button(title) { confirm?() }
                         .keyboardShortcut(.defaultAction)
+                        .disabled(confirm == nil)
+                case .confirmRemoval(let title, let confirm):
+                    Button("Cancel", role: .cancel, action: cancel)
+                        .keyboardShortcut(.cancelAction)
+                    Button(title, role: .destructive) { confirm?() }
                         .disabled(confirm == nil)
                 case .tryAgain(let tryAgain):
                     Button("Try Again", action: tryAgain)

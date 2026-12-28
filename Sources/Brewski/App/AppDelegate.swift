@@ -16,7 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             installed: installed,
             runner: { [homebrew] in homebrew.runner },
             lookUp: { [catalog] in catalog.item($0) }
-        )
+        ),
+        uninstaller: Uninstaller(queue: queue, installed: installed) { [homebrew] in homebrew.runner }
     )
 
     private var isClosing = false

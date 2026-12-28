@@ -8,6 +8,7 @@ struct Changes {
     let queue: BrewQueue
     let installed: InstalledStore
     let installer: Installer
+    let uninstaller: Uninstaller
 
     /// What is happening to an item right now, whatever kind of job it is.
     func activity(of id: CatalogItem.ID) -> ItemActivity? {

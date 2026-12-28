@@ -10,7 +10,7 @@ struct CatalogRow: View {
     let showsToken: Bool
     /// Set when it is on this Mac.
     var installed: InstalledItem?
-    /// For the list of what is installed: shows that version, and no button or mark to install it.
+    /// For the list of what is installed: shows that version, and a button to uninstall it instead of one to install it.
     var showsInstalledVersion = false
     let changes: Changes
 
@@ -57,6 +57,10 @@ struct CatalogRow: View {
                 BusyMark(activity: activity).font(.caption.weight(.medium))
             } else if installed?.isHeld == true {
                 ItemMark.held
+            } else if installed?.isExtra == false, changes.uninstaller.state(of: item.id) == .available {
+                // Extras are almost always needed by something, so only their details offer it.
+                UninstallButton(item: item, uninstaller: changes.uninstaller, showsToken: showsToken)
+                    .controlSize(.small)
             }
         } else {
             switch changes.installer.state(of: item) {
