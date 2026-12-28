@@ -91,6 +91,7 @@ Good to know:
 - Cancel sends what Ctrl-C sends. After 10 seconds whatever is left is told to stop, and 2 seconds later ended by force. Programs running as administrator can't be stopped by force.
 - Output is limited to about the last 10,000 lines or 2 MB. `omittedLineCount` tells how much is gone.
 - Quitting while something runs asks first, then stops it. Closing the window lets it go on.
+- `isRoutine: true` is for a job that changes nothing that is installed and may start by itself. Only looking for updates is one. It isn't in the activity area unless something waits for it, leaves no trace, and quitting doesn't ask about it. Before a dry run, `await queue.routineJobsDone()`: the check could change what the dry run is about.
 
 ## What is installed
 
@@ -124,9 +125,27 @@ To pretend that things are installed, see the top of `scripts/fake-brew`. In a f
 BREWSKI_BREW_PATHS=/some/folder/brew BREWSKI_FAKE_BREW=/some/folder/brew scripts/run.sh --debug
 ```
 
+## What is outdated
+
+`UpdateStore` is in `Sources/BrewskiCore/Updates/`. Views get it as `changes.updates`.
+
+| | |
+| --- | --- |
+| Get the newest list | `brew update` |
+| What is outdated | `brew outdated --json=v2 [--greedy-auto-updates]`, with `HOMEBREW_NO_AUTO_UPDATE=1` |
+
+- What is outdated is read along with every read of `InstalledStore`. That needs no internet and is about the list Homebrew already has.
+- **Only `check()` gets a newer list.** Brewski does that by itself when it finds Homebrew, becomes active or shows Updates, but only if the last good check is more than 6 hours ago and the last attempt more than 30 minutes, and never while a question is open or something is in the queue.
+- If a check fails, the old answer stays and `checkProblem` says why. If a read fails, that is `readProblem`.
+- `count` leaves out what is held, `items` doesn't. Versions are compared as Homebrew writes them: `26.15.1_2` to `26.15.1_3` is a real update.
+- **Apps that update themselves:** since version 7 Homebrew lists those by itself if it can see on disk that they are old. `includesSelfUpdating` adds the rest, which Homebrew can't tell about. It is off by default, remembered, and used for the list, the count, the dry run and the update alike.
+- `brew update` also renames what Homebrew renamed, and after a big macOS update it can reinstall `pkgconf`. That can't be turned off.
+
+**Starting Brewski can run `brew update`.** A debug build only does that by itself when `BREWSKI_BREW_PATHS` is set. An optimised build ignores that variable and always uses the real Homebrew, so don't start one to try something out.
+
 ## Changing something
 
-`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed, the `Installer` and the `Uninstaller`. A new kind of change, such as updating, gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
+`RootView` hands one value, `changes`, to Browse, Installed, the lists and the details page. It holds the queue, what is installed and what is outdated, the `Installer`, the `Uninstaller` and the `Updater`. A new kind of change gets a line in `Changes.swift` and is then available everywhere. `changes.activity(of: id)` is what is happening to an item now, whatever kind of job it is.
 
 These parts are meant for every kind of change. The logic is in `Sources/BrewskiCore/Changes/`, the views are in `Sources/Brewski/Changes/`:
 
@@ -177,6 +196,41 @@ Things Homebrew does that you wouldn't expect:
 - With several versions only the one in use goes.
 - `--zap` deletes the settings after the app. If macOS refuses that, the app is gone but Homebrew still calls it installed.
 
+### Updating
+
+1. `updater.state(of: id)` decides about the button. `updater.ask(about:)` and `updater.askAboutAll()` find out what would change (`UpdateInquiry`), and `UpdateSheet` shows the `UpdateAnswer`. As for uninstalling, **if Brewski can't make sense of the dry run, it doesn't update.**
+2. `updater.confirm()` adds **one job per item**, also for Update All. So each has its own result, one that fails doesn't stop the others, and `stop()` leaves the ones that wait as they were.
+3. `updater.results` has what became of each, by what is really installed afterwards. Updating one item again leaves the results of the others there.
+
+| | |
+| --- | --- |
+| Look | `brew upgrade --dry-run --formula\|--cask <name>...` |
+| What an app needs | `brew info --json=v2 --cask <name>...`, then `brew install --dry-run --formula\|--cask <missing>...` |
+| Update | `brew upgrade --formula\|--cask <name>` |
+| Hold, and stop that | `brew pin\|unpin --formula\|--cask <name>`. No question, because it can be undone |
+
+With the option for apps that update themselves, `--greedy-auto-updates` goes with every `--cask` one of `upgrade`. All of `upgrade` and `install --dry-run` run with:
+
+- `HOMEBREW_NO_AUTO_UPDATE=1`, or the newest version could be another one than was confirmed.
+- `HOMEBREW_CLEANUP_PERIODIC_FULL_DAYS=36500`. Once a month Homebrew otherwise cleans up everything along with an update.
+- `HOMEBREW_NO_AUTOREMOVE=1`, in case it cleans up anyway: not the extras nobody needs.
+
+What stays on, because turning it off could leave things broken or piling up, is in the question:
+
+- **The old versions of what is updated go.** `HOMEBREW_NO_INSTALL_CLEANUP` would keep them all.
+- **What uses an updated tool and is outdated too is updated along with it.** Never set `HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK`: those could stop working. At the last moment Homebrew leaves out what works with the new version as it is, so the question says "may".
+- **What stops working with a new version is installed again.** Only after updates from unofficial sources, and Homebrew finds out afterwards, so the question can only say that it may happen.
+
+Things Homebrew does that you wouldn't expect:
+
+- One dry run isn't enough. It names what is updated along with a tool, but not what that needs in turn. `UpdateInquiry` asks again with those names until nothing new turns up. For apps it leaves out everything that comes along.
+- One thing that can't be updated makes the whole dry run fail. Then each is asked about by itself, and the question lists what is left out.
+- The dry run mentions a tool that is no longer offered, but the real update refuses it.
+- As for installing, `brew upgrade someone/tools/thing` approves that source without asking. The dry run doesn't, so an update may only follow a dry run that worked.
+- An app that is open is closed and opened again, if its record in Homebrew says how. Else it stays open on the old version. `UpdatePlan.warnings(openApps:)` says which.
+- If updating an app fails, Homebrew puts the old version back. Not when it is stopped halfway, so the report then says that parts may be missing.
+- A held app that updates itself can still do that. Homebrew only leaves it alone itself.
+
 ## Trying commands
 
 To try commands without touching Homebrew, `scripts/fake-brew` stands in for `brew`. This adds a Try menu, in debug builds only:
@@ -185,13 +239,14 @@ To try commands without touching Homebrew, `scripts/fake-brew` stands in for `br
 BREWSKI_FAKE_BREW="$PWD/scripts/fake-brew" scripts/run.sh --debug
 ```
 
-**To try installing or uninstalling, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder both work and change only `installed.json`. Files called `case-<name>` (installing) and `uninstall-<name>` make it bring extras, take long or go wrong. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
+**To try installing, uninstalling or updating, always set both variables to the pretend one**, as in [What is installed](#what-is-installed). With only `BREWSKI_FAKE_BREW`, the buttons use the real Homebrew. In such a folder all of it works and changes only files in there. `newest.txt` says which versions are the newest. Files called `case-<name>` (installing), `uninstall-<name>`, `upgrade-<name>` and `update-case` make it bring extras, take long or go wrong. A folder `Caskroom` next to the folder with `brew` holds what Homebrew wrote down about apps. Give a copy for trying things out a bundle identifier of its own, or it shares its settings with the real one. The top of `scripts/fake-brew` has the list. An optimised build ignores both variables.
 
 ## Things that will catch you out
 
 - **Write `@ViewState`, not `@State`.** In the macOS 27 SDK `@State` is a macro that only full Xcode can expand. `@ViewState` is the same thing under another name (`Sources/Brewski/App/ViewState.swift`).
 - `#Preview`, `@Previewable`, `@Entry` and `@Animatable` don't compile for the same reason. Use `scripts/run.sh` to look at a view. `@Observable`, `@Bindable`, `@Binding`, `@Environment`, `@FocusState` and `@AppStorage` are fine.
 - The linker warns that some search paths under `CommandLineTools/Developer` were not found. That is harmless.
+- **Don't use `.fixedSize(vertical: true)` on text that can get long outside a scroll view or a sheet.** The window works out its smallest size with hardly any width. The text is then so high that everything else is pushed out, and the window looks empty.
 - `scripts/run.sh` makes an optimised build. Judge speed with that, not with `--debug`.
 
 ## Rules
