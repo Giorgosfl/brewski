@@ -35,6 +35,8 @@ public enum BrewProblem: Hashable, Sendable {
     case needsAppManagement
     /// macOS keeps apps out of some folders with other apps' data.
     case needsDiskAccess
+    /// Files that belong to someone else, or that are protected.
+    case notAllowed
 
     public init?(in output: BrewOutput) {
         for rule in Self.rules {
@@ -87,6 +89,7 @@ public enum BrewProblem: Hashable, Sendable {
         { line in line.contains(/No such keg: |Cask '.+' is not installed/) ? .notInstalled : nil },
         contains(["does not have App Management permissions"], .needsAppManagement),
         contains(["Please enable Full Disk Access"], .needsDiskAccess),
+        contains(["Could not remove these old kegs", "Permission denied @ ", "Operation not permitted @ "], .notAllowed),
     ]
 
     /// Homebrew writes `a`, `a and b` or `a, b and c`.
@@ -133,6 +136,8 @@ public enum BrewProblem: Hashable, Sendable {
             "macOS doesn't let Brewski change or remove apps yet."
         case .needsDiskAccess:
             "macOS doesn't let Brewski remove some of the files."
+        case .notAllowed:
+            "Homebrew isn't allowed to change some of the files. They may belong to another account on this Mac."
         }
     }
 
@@ -150,7 +155,8 @@ public enum BrewProblem: Hashable, Sendable {
             "Allow Brewski in System Settings, under Privacy & Security, App Management. Then try again."
         case .needsDiskAccess:
             "Allow Brewski in System Settings, under Privacy & Security, Full Disk Access. Then try again."
-        case .needsPassword, .alreadyThere, .unofficialSource, .notFound, .neededBy, .notInstalled, .manualInstaller: nil
+        case .needsPassword, .alreadyThere, .unofficialSource, .notFound, .neededBy, .notInstalled, .manualInstaller,
+             .notAllowed: nil
         }
     }
 }

@@ -43,6 +43,8 @@ import Testing
             .needsAppManagement
         ),
         ("Error: Unable to remove some files. Please enable Full Disk Access for your terminal under x.", .needsDiskAccess),
+        ("Error: Could not remove these old kegs. Make sure you can write to:", .notAllowed),
+        ("Error: Permission denied @ apply2files - /opt/homebrew/Cellar/sample/1.0/file", .notAllowed),
     ])
     func knowsWhatItIs(line: String, problem: BrewProblem) {
         #expect(BrewProblem(in: output("==> Fetching", line, "Warning: something")) == problem)

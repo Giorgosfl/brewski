@@ -16,6 +16,7 @@ struct Changes {
     let security: SecurityStore
     /// The same goes for this one.
     let phasingOut: PhasingOutStore
+    let cleaner: Cleaner
 
     /// What is happening to an item right now, whatever kind of job it is.
     func activity(of id: CatalogItem.ID) -> ItemActivity? {
@@ -25,7 +26,7 @@ struct Changes {
     /// Looks for updates if the last time is long enough ago. For moments at which Brewski may do
     /// that by itself. Not while a question is open, because that would have to wait for it.
     func checkForUpdatesIfDue() {
-        guard installer.check == nil, uninstaller.check == nil, updater.check == nil else { return }
+        guard installer.check == nil, uninstaller.check == nil, updater.check == nil, cleaner.check == nil else { return }
         #if DEBUG
             // Checking changes Homebrew's own data. A copy for trying things out only does that by
             // itself when it was told which Homebrew to use.
