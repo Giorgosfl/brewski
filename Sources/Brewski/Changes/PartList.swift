@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The things that a change also affects. Can be long, so only the rows on screen are made.
 struct PartList: View {
-    struct Row {
+    struct Row: Equatable {
         let symbol: String
         let title: String
         var detail: String?
@@ -13,7 +13,7 @@ struct PartList: View {
         var help: String?
     }
 
-    struct Section: Identifiable {
+    struct Section: Identifiable, Equatable {
         let title: String
         let rows: [Row]
 
@@ -67,7 +67,8 @@ extension PartList.Row {
     }
 }
 
-private struct PartRow: View {
+/// One line of a `PartList`, and of a `RowTable`.
+struct PartRow: View {
     let row: PartList.Row
 
     var body: some View {

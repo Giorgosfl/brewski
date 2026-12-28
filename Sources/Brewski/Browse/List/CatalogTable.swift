@@ -274,7 +274,7 @@ struct CatalogTable: NSViewRepresentable {
 }
 
 /// The title above a group of rows.
-private final class TitleCell: NSTableCellView {
+final class TitleCell: NSTableCellView {
     init(_ title: String) {
         super.init(frame: .zero)
         let label = NSTextField(labelWithString: title)

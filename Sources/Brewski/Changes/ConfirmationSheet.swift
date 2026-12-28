@@ -8,6 +8,8 @@ enum ConfirmationAction {
     case confirmRemoval(String, (() -> Void)?)
     /// There is nothing to say yes to, but trying again may help.
     case tryAgain(() -> Void)
+    /// There is only something to read.
+    case close
 }
 
 /// The question before anything changes. What goes in it is up to the kind of change.
@@ -41,6 +43,9 @@ struct ConfirmationSheet<Content: View>: View {
                         .disabled(confirm == nil)
                 case .tryAgain(let tryAgain):
                     Button("Try Again", action: tryAgain)
+                    Button("Close", role: .cancel, action: cancel)
+                        .keyboardShortcut(.cancelAction)
+                case .close:
                     Button("Close", role: .cancel, action: cancel)
                         .keyboardShortcut(.cancelAction)
                 }

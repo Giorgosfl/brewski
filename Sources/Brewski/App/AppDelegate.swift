@@ -28,7 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             lookUp: { [catalog] in catalog.item($0) }
         ),
         security: SecurityStore(queue: queue, installed: installed, updates: updates) { [homebrew] in homebrew.runner },
-        phasingOut: PhasingOutStore(installed: installed) { [catalog] in catalog.contents }
+        phasingOut: PhasingOutStore(installed: installed) { [catalog] in catalog.contents },
+        cleaner: Cleaner(queue: queue, installed: installed) { [homebrew] in homebrew.runner }
     )
 
     private var isClosing = false
