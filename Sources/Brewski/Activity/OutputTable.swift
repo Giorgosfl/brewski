@@ -11,6 +11,8 @@ struct OutputTable: NSViewRepresentable {
     /// For something that is still being written. Otherwise it starts at the top.
     var followsEnd = true
 
+    static let rowHeight: CGFloat = 18
+
     func makeCoordinator() -> Coordinator { Coordinator(followsEnd: followsEnd) }
 
     func makeNSView(context: Context) -> NSScrollView { context.coordinator.scrollView }
@@ -22,10 +24,10 @@ struct OutputTable: NSViewRepresentable {
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         let scrollView = NSScrollView()
 
-        private static let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
+        private static let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         private static let characterWidth = ("0" as NSString).size(withAttributes: [.font: font]).width
         /// The room around the text of a row, on both sides together.
-        private static let margins: CGFloat = 20
+        private static let margins: CGFloat = 28
 
         private let table = NSTableView()
         private var output = BrewOutput()
@@ -39,7 +41,7 @@ struct OutputTable: NSViewRepresentable {
             table.addTableColumn(NSTableColumn(identifier: OutputCell.identifier))
             table.headerView = nil
             table.style = .plain
-            table.rowHeight = 16
+            table.rowHeight = OutputTable.rowHeight
             table.intercellSpacing = .zero
             table.backgroundColor = .clear
             table.selectionHighlightStyle = .none
@@ -51,6 +53,8 @@ struct OutputTable: NSViewRepresentable {
             scrollView.documentView = table
             scrollView.hasVerticalScroller = true
             scrollView.drawsBackground = false
+            scrollView.automaticallyAdjustsContentInsets = false
+            scrollView.contentInsets = NSEdgeInsets(top: 9, left: 0, bottom: 9, right: 0)
             scrollView.contentView.postsFrameChangedNotifications = true
             NotificationCenter.default.addObserver(
                 self,
@@ -107,11 +111,12 @@ private final class OutputCell: NSTableCellView {
         super.init(frame: .zero)
         identifier = Self.identifier
         label.font = font
+        label.textColor = Look.nsColor(\.secondText)
         label.lineBreakMode = .byClipping
         label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
             label.trailingAnchor.constraint(equalTo: trailingAnchor),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
