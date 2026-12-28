@@ -1,9 +1,10 @@
+import BrewskiCore
 import SwiftUI
 
 /// What there is to look at in Health. Each gets a case here and a view in `HealthView`; the switch
 /// between them appears by itself as soon as there are two.
 enum HealthArea: String, CaseIterable, Identifiable {
-    case security, phasingOut, cleanup
+    case security, phasingOut, cleanup, homebrew
 
     var id: Self { self }
 
@@ -12,6 +13,7 @@ enum HealthArea: String, CaseIterable, Identifiable {
         case .security: "Security"
         case .phasingOut: "Phasing out"
         case .cleanup: "Clean up"
+        case .homebrew: "Homebrew"
         }
     }
 }
@@ -43,6 +45,7 @@ struct HealthView: View {
         case .security: SecurityView(changes: changes, catalog: catalog, homebrew: homebrew)
         case .phasingOut: PhasingOutView(changes: changes, catalog: catalog, homebrew: homebrew)
         case .cleanup: CleanupView(changes: changes, homebrew: homebrew)
+        case .homebrew: DoctorView(doctor: changes.doctor, homebrew: homebrew)
         }
     }
 }

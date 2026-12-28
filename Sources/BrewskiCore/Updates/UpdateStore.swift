@@ -41,6 +41,8 @@ public final class UpdateStore {
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private var lastAttempt: Date?
     @ObservationIgnored private var readCount = 0
+    /// The Homebrew that everything here is about.
+    @ObservationIgnored private var source: BrewRunner?
 
     private static let optionKey = "includesSelfUpdatingApps"
     private static let lastCheckedKey = "lastUpdateCheck"
@@ -114,6 +116,8 @@ public final class UpdateStore {
 
     private func read() async {
         guard let runner = runner() else { return }
+        if let source, source != runner { forget() }
+        source = runner
         readCount += 1
         let number = readCount
         isReading = true
@@ -138,6 +142,13 @@ public final class UpdateStore {
         case .failure(let problem):
             readProblem = problem
         }
+    }
+
+    /// Another Homebrew has other things, and a list of its own that nobody has checked yet.
+    private func forget() {
+        (entries, order, readProblem, checkProblem) = (nil, [], nil, nil)
+        (lastChecked, lastAttempt) = (nil, nil)
+        defaults.set(nil, forKey: Self.lastCheckedKey)
     }
 
     // MARK: Checking

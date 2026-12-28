@@ -19,6 +19,8 @@ struct Changes {
     let cleaner: Cleaner
     let approver: SourceApprover
     let openApps: OpenApps
+    /// Homebrew's check of itself. Changes nothing either.
+    let doctor: Doctor
 
     /// What is happening to an item right now, whatever kind of job it is.
     func activity(of id: CatalogItem.ID) -> ItemActivity? {

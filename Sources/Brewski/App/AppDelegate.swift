@@ -3,9 +3,9 @@ import BrewskiCore
 
 /// Makes sure Brewski doesn't quit halfway through something, and doesn't leave `brew` behind.
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let homebrew = HomebrewModel(locator: .forApp)
     let catalog = CatalogStore(provider: HomebrewCatalog())
     let queue = BrewQueue(passwords: .forBrewski, quietLimit: Patience.forJobs ?? BrewQueue.usualQuietLimit)
+    private(set) lazy var homebrew = HomebrewModel(locator: .forApp, queue: queue, key: HomebrewModel.keyForApp)
     private let openApps = OpenApps.onThisMac()
     private var passwordBox: PasswordBox?
     /// Made here and not in the window, because jobs go on when the window is closed.
@@ -34,7 +34,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         phasingOut: PhasingOutStore(installed: installed) { [catalog] in catalog.contents },
         cleaner: Cleaner(queue: queue, installed: installed) { [homebrew] in homebrew.runner },
         approver: SourceApprover(queue: queue, installed: installed) { [homebrew] in homebrew.runner },
-        openApps: openApps
+        openApps: openApps,
+        doctor: Doctor(queue: queue, homebrew: homebrew)
     )
 
     private var isClosing = false
@@ -55,8 +56,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Something may have been installed or removed in a terminal in the meantime. Looking takes
-    /// about half a second, in the background, and only changes the window if something did.
+    /// about half a second, in the background, and only changes the window if something did. The same goes
+    /// for Homebrew itself.
     func applicationDidBecomeActive(_ notification: Notification) {
+        homebrew.lookAgain()
         installed.startRefresh()
         changes.checkForUpdatesIfDue()
     }
