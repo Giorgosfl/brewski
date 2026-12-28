@@ -83,6 +83,9 @@ import Testing
         #expect(report.findings.map(\.id) == [2, 1, 0, 3])
         #expect(report.headline == "1 thing needs attention")
         #expect(!report.isIncomplete)
+        // A real problem isn't something to leave as it is.
+        #expect(!report.summary.contains("leave them"))
+        #expect(report.summary.contains("other warnings are harmless"))
     }
 
     @Test func showsWhatNobodyHasSeenBefore() throws {
@@ -152,7 +155,12 @@ import Testing
         let report = try report(findings(Samples.text("Some links lead nowhere")) + "\nError: oh no\nlib/x.rb:3")
         #expect(report.verdict == .findings)
         #expect(report.isIncomplete)
-        #expect(report.summary.hasPrefix("The check stopped halfway"))
+        // Not that only something harmless is the matter: nobody knows.
+        #expect(report.headline == "The check stopped halfway")
+        #expect(report.summary.contains("there may be more"))
+        let problem = try self.report(findings(Samples.text("Homebrew can't write in its own folder")) + "\nError: oh no")
+        #expect(problem.headline == "1 thing needs attention")
+        #expect(problem.summary.hasPrefix("The check stopped halfway"))
         #expect(report.findings[0].words.text == Samples.text("Some links lead nowhere"))
         // Ended from outside, or more than Brewski keeps.
         #expect(try self.report(findings(Samples.text("Some links lead nowhere")), exitCode: 137).isIncomplete)

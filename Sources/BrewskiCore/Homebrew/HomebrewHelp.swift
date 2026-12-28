@@ -150,7 +150,7 @@ public struct HomebrewHelp: Hashable, Sendable {
                 title: "Homebrew is here, but it isn't working",
                 message: (cause?.message ?? "Brewski asked for its version and got an error.")
                     + " What you installed is still there.",
-                steps: (cause?.step).map { [$0, Self.again] } ?? [Self.checkItself, Self.repair, Self.again],
+                steps: (cause?.step).map { [$0, Self.again, Self.checkItself] } ?? [Self.checkItself, Self.repair, Self.again],
                 found: place,
                 words: said
             )

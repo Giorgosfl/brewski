@@ -11,11 +11,17 @@ extension DoctorReport {
         let problems = count(.problem)
         if problems > 0 { return problems == 1 ? "1 thing needs attention" : "\(problems) things need attention" }
         if count(.unknown) > 0 { return findings.count == 1 ? "Homebrew found something" : "Homebrew found \(findings.count) things" }
+        // Nobody knows what the rest of the check would have found.
+        if isIncomplete { return "The check stopped halfway" }
         return findings.count == 1 ? "Only something harmless" : "Only harmless things"
     }
 
     /// What to make of it.
     public var summary: String {
+        let isHarmless = findings.allSatisfy { $0.weight == .harmless }
+        if verdict == .findings, isIncomplete, isHarmless {
+            return "What it found until then is harmless, but there may be more. Try the check again."
+        }
         let summary = switch verdict {
         case .ready where findings.isEmpty:
             "It checked itself and found nothing."
@@ -26,8 +32,10 @@ extension DoctorReport {
                 .compactMap(\.self).joined(separator: " ")
         case .unclear:
             "So Brewski can't say whether something is wrong. Everything Homebrew said is below."
-        case .findings where findings.allSatisfy { $0.weight == .harmless }:
+        case .findings where isHarmless:
             "Homebrew works all the same. \(Self.reassurance)"
+        case .findings where findings.contains { $0.weight == .problem }:
+            "Below is what you can do about it. Many of Homebrew's other warnings are harmless."
         case .findings:
             Self.reassurance
         }

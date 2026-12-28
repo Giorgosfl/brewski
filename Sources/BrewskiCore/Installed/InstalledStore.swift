@@ -111,7 +111,11 @@ public final class InstalledStore {
     }
 
     private func readInstalled() async {
-        guard let runner = runner() else { return }
+        guard let runner = runner() else {
+            // That there is no Homebrew is said for all of Brewski. A read can have failed just before that was known.
+            if problem != nil { problem = nil }
+            return
+        }
         // Another Homebrew has other things.
         if let source, source != runner { (contents, problem) = (nil, nil) }
         source = runner

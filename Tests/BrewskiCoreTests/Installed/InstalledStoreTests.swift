@@ -126,6 +126,20 @@ import Testing
         #expect(try homebrew.readCount == 0)
     }
 
+    /// Reading fails a moment before Brewski knows that Homebrew is gone. After that it isn't a problem of the list.
+    @Test func aFailureIsForgottenOnceHomebrewIsGone() async throws {
+        var runner: BrewRunner? = homebrew.runner
+        let store = InstalledStore(queue: queue) { runner }
+        await store.refresh()
+        try homebrew.write("not json", to: "installed.json")
+        await store.refresh()
+        #expect(store.problem != nil)
+        runner = nil
+        await store.refresh()
+        #expect(store.problem == nil)
+        #expect(store.contents != nil)
+    }
+
     // MARK: Many at once
 
     @Test func aReadIsNeverOlderThanTheCall() async throws {
