@@ -22,6 +22,17 @@ import Testing
         ("curl: (22) The requested URL returned error: 404", .downloadFailed),
         ("Error: Download failed for sample.", .downloadFailed),
         ("Warning: Cask 'x' is unavailable: No Cask with this name exists.", .notFound),
+        ("because it is required by node, which is currently installed.", .neededBy(["node"])),
+        ("because they are required by a, b@2 and c, which are currently installed.", .neededBy(["a", "b@2", "c"])),
+        ("because it is required to build x, which is currently installed.", .neededBy(["x"])),
+        ("Error: someone/tools/x is pinned. You must unpin it to uninstall.", .held),
+        ("Error: No such keg: /opt/homebrew/Cellar/x", .notInstalled),
+        ("Error: Cask 'x' is not installed.", .notInstalled),
+        (
+            "Error: Cannot remove '/Applications/X.app' because your terminal does not have App Management permissions.",
+            .needsAppManagement
+        ),
+        ("Error: Unable to remove some files. Please enable Full Disk Access for your terminal under x.", .needsDiskAccess),
     ])
     func knowsWhatItIs(line: String, problem: BrewProblem) {
         #expect(BrewProblem(in: output("==> Fetching", line, "Warning: something")) == problem)

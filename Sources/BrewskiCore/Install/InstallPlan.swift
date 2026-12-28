@@ -2,28 +2,14 @@ import Foundation
 
 /// Everything that installing an item would change, as Homebrew told us beforehand.
 public struct InstallPlan: Hashable, Sendable {
-    public struct Part: Hashable, Sendable {
-        /// As Homebrew wrote it.
-        public let name: String
-        /// `nil` when Homebrew didn't say and the catalog doesn't tell either.
-        public let kind: CatalogItem.Kind?
-        /// Its entry in the catalog, if it has one.
-        public let item: CatalogItem?
-        public let version: String?
-        /// The version that is there now, for updates.
-        public let oldVersion: String?
-
-        public var displayName: String { item?.displayName ?? name }
-    }
-
     /// Of the item itself. Homebrew only gives it for command-line tools.
     public let version: String?
     /// Of the item itself, without the extras. For example `1.6 MB`.
     public let downloadSize: String?
     /// What comes along because the item needs it.
-    public let extras: [Part]
+    public let extras: [ChangePart]
     /// What is already there and gets a newer version.
-    public let updates: [Part]
+    public let updates: [ChangePart]
     /// Names of what has to be built on this Mac first, which takes long.
     public let builtFromSource: [String]
 }
@@ -56,10 +42,8 @@ public enum InstallAnswer: Sendable {
 
     /// - Parameter lookUp: Finds items in the catalog.
     init(_ reading: BrewReading, for item: CatalogItem, lookUp: (CatalogItem.ID) -> CatalogItem?) {
-        let answer = String(decoding: reading.data, as: UTF8.self).split(separator: "\n", omittingEmptySubsequences: false)
-            .map(String.init)
-        var words = BrewOutput()
-        words.lines = Self.trimmed(reading.messages.lines + answer)
+        let answer = reading.lines
+        let words = BrewOutput(lines: (reading.messages.lines + answer).trimmed)
 
         switch reading.outcome {
         case .succeeded:
@@ -82,18 +66,11 @@ public enum InstallAnswer: Sendable {
             self = .nothingToInstall(words)
         } else if let plan = InstallPlan(dryRun, for: item, lookUp: lookUp) {
             let problem = BrewProblem(in: words)
-            var warnings = BrewOutput()
-            if problem == nil { warnings.lines = Self.trimmed(reading.messages.lines) }
+            let warnings = BrewOutput(lines: problem == nil ? reading.messages.lines.trimmed : [])
             self = .plan(plan, remarks: Remarks(problem: problem, warnings: warnings))
         } else {
             self = .unclear(words)
         }
-    }
-
-    /// Without empty lines at the start and the end.
-    private static func trimmed(_ lines: [String]) -> [String] {
-        let isEmpty = { (line: String) in line.allSatisfy(\.isWhitespace) }
-        return Array(lines.drop(while: isEmpty).reversed().drop(while: isEmpty).reversed())
     }
 }
 
@@ -104,9 +81,9 @@ extension InstallPlan {
         guard requested.count == 1, requested[0].name == item.token, dryRun.parts(.upgrade, .requested).isEmpty
         else { return nil }
 
-        func part(_ part: DryRun.Part) -> Part {
+        func part(_ part: DryRun.Part) -> ChangePart {
             let kind = Self.kind(of: part.name, neededBy: item, lookUp: lookUp)
-            return Part(
+            return ChangePart(
                 name: part.name,
                 kind: kind,
                 item: kind.flatMap { lookUp(.init(kind: $0, token: part.name)) },

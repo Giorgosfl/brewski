@@ -4,12 +4,12 @@ import Testing
 
 /// The words in the question whether to install something.
 @Suite struct InstallQuestionTests {
-    private func part(_ name: String, item: CatalogItem? = nil) -> InstallPlan.Part {
-        InstallPlan.Part(name: name, kind: item?.kind, item: item, version: nil, oldVersion: nil)
+    private func part(_ name: String, item: CatalogItem? = nil) -> ChangePart {
+        ChangePart(name: name, kind: item?.kind, item: item, version: nil, oldVersion: nil)
     }
 
     private func plan(
-        size: String? = nil, extras: [InstallPlan.Part] = [], updates: [InstallPlan.Part] = [], built: [String] = []
+        size: String? = nil, extras: [ChangePart] = [], updates: [ChangePart] = [], built: [String] = []
     ) -> InstallPlan {
         InstallPlan(version: nil, downloadSize: size, extras: extras, updates: updates, builtFromSource: built)
     }

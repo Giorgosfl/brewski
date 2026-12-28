@@ -69,7 +69,7 @@ public final class Installer {
         guard state(of: check.item) == .available else { return }
 
         let item = check.item
-        let extras = if case .plan(let plan, _) = answer { plan.extras } else { [InstallPlan.Part]() }
+        let extras = if case .plan(let plan, _) = answer { plan.extras } else { [ChangePart]() }
         queue.add(
             "Install \(item.displayName)",
             .install(item.id, dryRun: false),
@@ -115,7 +115,7 @@ public struct InstallCheck: Identifiable, Sendable {
 }
 
 extension InstalledContents {
-    fileprivate func has(_ part: InstallPlan.Part) -> Bool {
+    fileprivate func has(_ part: ChangePart) -> Bool {
         let kinds = part.kind.map { [$0] } ?? CatalogItem.Kind.allCases
         return kinds.contains { item(named: part.name, kind: $0) != nil }
     }

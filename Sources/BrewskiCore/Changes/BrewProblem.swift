@@ -18,6 +18,15 @@ public enum BrewProblem: Hashable, Sendable {
     case downloadFailed
     /// Homebrew on this Mac has never heard of it.
     case notFound
+    /// Something else that is installed needs it. These are Homebrew's own names.
+    case neededBy([String])
+    /// Held at its version, which Homebrew calls pinned. It then neither updates nor uninstalls it.
+    case held
+    case notInstalled
+    /// macOS keeps other apps out of `/Applications`.
+    case needsAppManagement
+    /// macOS keeps apps out of some folders with other apps' data.
+    case needsDiskAccess
 
     public init?(in output: BrewOutput) {
         for rule in Self.rules {
@@ -53,7 +62,20 @@ public enum BrewProblem: Hashable, Sendable {
             .downloadFailed
         ),
         contains(["No available formula with the name", "No Cask with this name exists"], .notFound),
+        { line in
+            line.firstMatch(of: /because (?:it is|they are) required (?:by|to build) (.+), which (?:is|are) currently installed/)
+                .map { .neededBy(names(in: $0.1)) }
+        },
+        contains(["is pinned. You must unpin it"], .held),
+        { line in line.contains(/No such keg: |Cask '.+' is not installed/) ? .notInstalled : nil },
+        contains(["does not have App Management permissions"], .needsAppManagement),
+        contains(["Please enable Full Disk Access"], .needsDiskAccess),
     ]
+
+    /// Homebrew writes `a`, `a and b` or `a, b and c`.
+    private static func names(in list: Substring) -> [String] {
+        list.replacing(" and ", with: ", ").split(separator: ", ").map(String.init)
+    }
 
     private static func contains(_ texts: [String], _ problem: BrewProblem) -> @Sendable (String) -> BrewProblem? {
         { line in texts.contains(where: line.contains) ? problem : nil }
@@ -76,6 +98,16 @@ public enum BrewProblem: Hashable, Sendable {
             "The download didn't work."
         case .notFound:
             "Homebrew on this Mac doesn't know this one. Its list may be older than the one Brewski shows."
+        case .neededBy(let names):
+            "It is still needed by \(names.asList)."
+        case .held:
+            "It is held at its current version, and Homebrew leaves held items alone."
+        case .notInstalled:
+            "Homebrew says it isn't installed."
+        case .needsAppManagement:
+            "macOS doesn't let Brewski remove apps yet."
+        case .needsDiskAccess:
+            "macOS doesn't let Brewski remove some of the files."
         }
     }
 
@@ -84,7 +116,12 @@ public enum BrewProblem: Hashable, Sendable {
         switch self {
         case .noConnection: "Check your internet connection, then try again."
         case .downloadChanged, .downloadFailed: "Try again later. If it keeps happening, the problem is with the download itself."
-        case .needsPassword, .alreadyThere, .unofficialSource, .notFound: nil
+        case .held: "Release the hold first. Brewski can't do that yet."
+        case .needsAppManagement:
+            "Allow Brewski in System Settings, under Privacy & Security, App Management. Then try again."
+        case .needsDiskAccess:
+            "Allow Brewski in System Settings, under Privacy & Security, Full Disk Access. Then try again."
+        case .needsPassword, .alreadyThere, .unofficialSource, .notFound, .neededBy, .notInstalled: nil
         }
     }
 }
