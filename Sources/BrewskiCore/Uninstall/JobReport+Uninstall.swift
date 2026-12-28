@@ -59,7 +59,7 @@ extension JobReport {
             } else if result.output.isEmpty {
                 [isHere]
             } else {
-                ["It was stopped halfway.", isHere]
+                [result.stoppedText, isHere]
             }
         case .couldNotStart(let message):
             sentences = ["Homebrew couldn't be started: \(message).", isHere]
@@ -96,7 +96,7 @@ extension JobReport {
         }
         let reason: String? = switch result.outcome {
         case .succeeded: nil
-        case .cancelled: result.output.isEmpty ? nil : "It was stopped halfway."
+        case .cancelled: result.output.isEmpty ? nil : result.stoppedText
         case .couldNotStart(let message): "Homebrew couldn't be started: \(message)."
         case .failed: BrewProblem(in: result.output)?.explanation ?? result.output.quote
         }

@@ -12,7 +12,7 @@
 # `case-<name>`, with `_` for every `/` in the name. The first one is what happens:
 #   well                 it works
 #   slow                 takes a minute, after installing the extras. For cancelling
-#   password, in-the-way, offline, bad-download, breaks
+#   in-the-way, offline, bad-download, breaks
 #                        goes wrong in that way, after the dry run went well
 #   garbled              the dry run says something nobody has seen before
 #   nothing              the dry run finds nothing to do
@@ -24,7 +24,7 @@
 # refused. For the rest put words in `uninstall-<name>`:
 #   well                 it works. The words after it are the extras that nothing needs any more
 #   slow                 takes a minute and then works. For cancelling
-#   password, breaks, no-access, still-open
+#   breaks, no-access, still-open
 #                        after the dry run went well: goes wrong in that way, or in the last
 #                        case works although the app didn't close
 #   needed               the words after it are what needs it, so it is refused
@@ -45,7 +45,7 @@
 #   upgrade-<name>       what happens to one item. The first word is one of these:
 #     well               it works
 #     slow               takes a minute and then works. For cancelling
-#     password, breaks, offline, still-open
+#     breaks, offline, still-open
 #                        as for uninstalling. An app gets its old version back
 #     no-way-back        an app that doesn't get its old version back, so it is gone
 #     nothing            says it went well, and changes nothing
@@ -106,6 +106,20 @@
 # `unneeded-next.txt` works like the other one. `autoremove-case` can be garbled or breaks. `info --sizes`
 # says 1.6MB for each. `dry-delay` works for both previews. Every real clean-up is added to `cleanups`,
 # if that file is there. Without HOMEBREW_NO_AUTOREMOVE it uninstalls the tools too, as Homebrew does.
+#
+# The admin password works there too, for installing, uninstalling and updating. It never touches the real
+# `sudo`. Make a link called `sudo` to `.build/debug/PretendSudo`, and put the SHA-256 of a password you
+# made up in `sudo-password`. Never use a real one:
+#   ln -s "$PWD/.build/debug/PretendSudo" <folder>/sudo
+#   printf %s 'made up' | shasum -a 256 | cut -c1-64 >"<folder>/sudo-password"
+# The top of `Tests/PretendSudo/main.swift` has more files that change how it behaves. In `case-<name>`,
+# `uninstall-<name>` and `upgrade-<name>`, these words then do something as administrator:
+#   password             once. Without the link it fails, as without anyone to ask
+#   password-twice       two times in a row. The second time the password is remembered
+#   password-script      in a script of its own, for which it isn't remembered
+#   password-revert      once, and if that fails once more, to put things back
+#   password-stubborn    the same, and it doesn't stop in between when it is told to
+#   password-slow        once, for 30 seconds or for how many are in `sudo-step`. That part can't be stopped
 set -u
 here="$(dirname "$0")"
 
@@ -122,6 +136,42 @@ remember() {
     LIST="$list" ENTRY="$entry" /usr/bin/perl -0pe \
         's/("$ENV{LIST}"\s*:\s*\[)\s*(\]?)/$1 . $ENV{ENTRY} . ($2 ? "]" : ",")/e' \
         "$here/installed.json" >"$here/installed.new" && mv "$here/installed.new" "$here/installed.json"
+}
+
+# Runs something the way Homebrew does as administrator. as_administrator <program> [argument...]
+as_administrator() {
+    if [[ ! -e "$here/sudo" ]]; then
+        echo "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper" >&2
+        echo "sudo: a password is required" >&2
+        return 1
+    fi
+    # Not in the foreground, because then bash only stops once this is done. Homebrew stops at once.
+    "$here/sudo" -u root ${SUDO_ASKPASS+-A} -E -- "$@" &
+    wait $!
+}
+
+# What needs the password. Fails if it didn't work. with_password <word that says how>
+with_password() {
+    trap 'exit 130' INT
+    case "$1" in
+        password) as_administrator /usr/bin/true ;;
+        password-twice) as_administrator /usr/bin/true && as_administrator /usr/bin/true ;;
+        password-script)
+            as_administrator /usr/bin/true &&
+                /bin/bash -c '"$1" -u root -E -- /usr/bin/true & wait $!' script "$here/sudo" ;;
+        password-revert)
+            if as_administrator /usr/bin/true; then return 0; fi
+            echo "==> Putting things back"
+            as_administrator /usr/bin/true
+            return 1 ;;
+        password-stubborn)
+            trap '' INT
+            if as_administrator /usr/bin/true; then return 0; fi
+            echo "==> Putting things back"
+            as_administrator /usr/bin/true
+            return 1 ;;
+        password-slow) as_administrator /bin/sleep "$(cat "$here/sudo-step" 2>/dev/null || echo 30)" ;;
+    esac
 }
 
 # Homebrew's own headings, for one thing or for several.
@@ -215,12 +265,12 @@ install() {
         slow)
             trap 'echo "One sec, cleaning up..."; sleep 0.3; exit 130' INT
             for ((step = 1; step <= 120; step++)); do echo "==> Step $step of 120"; sleep 0.5; done ;;
-        password)
+        password*)
             echo "==> Running installer for $name with \`sudo\` (which may request your password)..."
-            echo "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper" >&2
-            echo "sudo: a password is required" >&2
-            echo "Error: $name: Failure while executing; \`/usr/bin/sudo -u root -- /usr/sbin/installer\` exited with 1." >&2
-            exit 1 ;;
+            if ! with_password "$how"; then
+                echo "Error: $name: Failure while executing; \`/usr/bin/sudo -u root -- /usr/sbin/installer\` exited with 1." >&2
+                exit 1
+            fi ;;
         in-the-way)
             echo "Error: $name: It seems there is already an App at '/Applications/$name.app'." >&2
             exit 1 ;;
@@ -348,12 +398,12 @@ uninstall() {
             slow)
                 trap 'echo "One sec, cleaning up..."; sleep 0.3; exit 130' INT
                 for ((step = 1; step <= 120; step++)); do echo "==> Step $step of 120"; sleep 0.5; done ;;
-            password)
+            password*)
                 echo "==> Uninstalling packages with \`sudo\` (which may request your password)..."
-                echo "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper" >&2
-                echo "sudo: a password is required" >&2
-                echo "Error: Failure while executing; \`/usr/bin/sudo -u root -- /usr/bin/xargs\` exited with 1." >&2
-                exit 1 ;;
+                if ! with_password "$how"; then
+                    echo "Error: Failure while executing; \`/usr/bin/sudo -u root -- /usr/bin/xargs\` exited with 1." >&2
+                    exit 1
+                fi ;;
             breaks)
                 echo "Error: $name: something nobody has seen before" >&2
                 exit 1 ;;
@@ -578,13 +628,13 @@ upgrade() {
             slow)
                 trap 'echo "One sec, cleaning up..."; sleep 0.3; exit 130' INT
                 for ((step = 1; step <= 120; step++)); do echo "==> Step $step of 120"; sleep 0.5; done ;;
-            password)
+            password*)
                 echo "==> Running installer for $name with \`sudo\` (which may request your password)..."
-                echo "sudo: a terminal is required to read the password; either use ssh's -t option or configure an askpass helper" >&2
-                echo "sudo: a password is required" >&2
-                echo "==> Purging files for version $new of Cask $name"
-                echo "Error: $name: Failure while executing; \`/usr/bin/sudo -u root -- /usr/sbin/installer\` exited with 1." >&2
-                exit 1 ;;
+                if ! with_password "$how"; then
+                    echo "==> Purging files for version $new of Cask $name"
+                    echo "Error: $name: Failure while executing; \`/usr/bin/sudo -u root -- /usr/sbin/installer\` exited with 1." >&2
+                    exit 1
+                fi ;;
             breaks)
                 echo "Error: $name: something nobody has seen before" >&2
                 exit 1 ;;
@@ -999,6 +1049,19 @@ case "${1:-}" in
     asks)
         printf 'Do you want to proceed? [y/n] '
         if read -r answer; then echo "got: $answer"; else echo "no answer"; exit 1; fi ;;
+    # Does something as administrator, in the folder this is in. administrator <word as in with_password>
+    administrator)
+        echo "ready"
+        with_password "${2:-password}" || exit 1
+        echo "==> Done" ;;
+    # Runs something as part of the job. runs <program> [argument...]
+    runs)
+        shift
+        # Stops at once, as Homebrew does, also when what it runs doesn't.
+        trap 'exit 130' INT
+        "$@" &
+        wait $!
+        echo "ended with $?" ;;
     # What `sudo` does to ask for a password.
     asks-terminal)
         if { exec 3<>/dev/tty; } 2>/dev/null; then

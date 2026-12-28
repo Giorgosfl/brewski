@@ -55,11 +55,11 @@ private struct ActivitySummary: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            JobStateIcon(state: job.state)
+            JobStateIcon(job: job)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(job.title).fontWeight(.medium)
-                    Text(job.state.title).foregroundStyle(.secondary)
+                    Text(job.stateTitle).foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
                 if let report = job.report {
@@ -101,6 +101,8 @@ private struct ActivitySummary: View {
     /// The reason when it couldn't start, otherwise the last thing it said.
     private var detail: String? {
         if job.isDeciding { return "Checking once more what this would change…" }
+        if job.passwordRequest != nil { return "It goes on once you have typed it." }
+        if job.isWaitingForAdministrator { return "One step runs as administrator and can't be stopped. It is finished first…" }
         if job.isReportComing { return "Checking what is installed now…" }
         if case .couldNotStart(let message) = job.outcome { return message }
         guard let line = job.output.lastLine?.trimmingCharacters(in: .whitespaces), !line.isEmpty else { return nil }
@@ -144,10 +146,10 @@ private struct JobList: View {
         ScrollViewReader { list in
             List(queue.jobs, selection: Binding(get: { shown }, set: { chosen = $0 })) { job in
                 HStack(spacing: 8) {
-                    JobStateIcon(state: job.state)
+                    JobStateIcon(job: job)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(job.title)
-                        Text(job.state.title)
+                        Text(job.stateTitle)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -204,13 +206,15 @@ private struct JobOutput: View {
 }
 
 private struct JobStateIcon: View {
-    let state: BrewJob.State
+    let job: BrewJob
 
     var body: some View {
         Group {
-            switch state {
+            switch job.state {
             case .waiting:
                 Image(systemName: "clock").foregroundStyle(.secondary)
+            case .running where job.passwordRequest != nil:
+                Image(systemName: "lock.fill").foregroundStyle(.secondary)
             case .running, .stopping:
                 ProgressView().controlSize(.small)
             case .ended(.succeeded):
@@ -228,11 +232,12 @@ private struct JobStateIcon: View {
     }
 }
 
-extension BrewJob.State {
+extension BrewJob {
     /// In words, so the difference isn't only in the colour of the icon.
-    fileprivate var title: String {
-        switch self {
+    fileprivate var stateTitle: String {
+        switch state {
         case .waiting: "Waiting"
+        case .running where passwordRequest != nil: "Waiting for your password"
         case .running: "Working…"
         case .stopping: "Stopping…"
         case .ended(.succeeded): "Done"

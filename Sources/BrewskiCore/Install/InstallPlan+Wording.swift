@@ -10,10 +10,11 @@ extension InstallPlan {
 
     /// What someone should know before saying yes, most important first.
     /// - Parameter name: Of the item itself.
-    public func consequences(for name: String) -> [String] {
+    public func consequences(for name: String, account: Account = .current) -> [String] {
         let unavailable = extras.filter { $0.item?.isDisabled == true }.map(\.displayName)
         let theyAre = builtFromSource.count == 1 ? "it is" : "they are"
         return [
+            password.text(account: account),
             extrasText(for: name),
             updatesText,
             unavailable.isEmpty

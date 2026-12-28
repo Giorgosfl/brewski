@@ -34,3 +34,19 @@ extension BrewLocator {
         return BrewLocator()
     }
 }
+
+extension PasswordHelper {
+    /// Asks for the password on behalf of `sudo`. A copy for trying things out, which was told which
+    /// Homebrew to use, never has anything to do with the real `sudo`: only with the pretend one that is
+    /// next to that Homebrew. Without one, nothing is asked.
+    static var forBrewski: PasswordHelper? {
+        #if DEBUG
+            if let paths = ProcessInfo.processInfo.environment["BREWSKI_BREW_PATHS"] {
+                let brew = URL(filePath: paths.split(separator: ":").first.map(String.init) ?? "/nowhere")
+                let sudo = brew.deletingLastPathComponent().appending(path: "sudo")
+                return FileManager.default.isExecutableFile(atPath: sudo.path) ? forApp(pretendSudo: sudo) : nil
+            }
+        #endif
+        return forApp()
+    }
+}

@@ -26,6 +26,16 @@ public struct BrewRunner: Hashable, Sendable {
         BrewRun(runner: self, command: command, dataLimit: nil)
     }
 
+    /// The same for a command that may ask for the admin password. Only for `BrewQueue`: nothing else
+    /// is started by someone who is there to give it.
+    /// - Parameter onRequest: Called on any thread with what is asked, and with `nil` once it isn't any more.
+    func start(
+        _ command: BrewCommand, askingWith passwords: PasswordHelper,
+        onRequest: @escaping @Sendable (PasswordRequest?) -> Void
+    ) -> BrewRun {
+        BrewRun(runner: self, command: command, dataLimit: nil, passwords: passwords, onRequest: onRequest)
+    }
+
     /// Runs a command until it ends. Cancelling the task stops the command.
     public func run(_ command: BrewCommand) async -> BrewResult {
         let run = start(command)

@@ -68,9 +68,9 @@ import Testing
 
     @Test func whenItFailedHalfway() {
         let failed = report(.failed(exitCode: 1), ["==> Uninstalling Cask keka", "sudo: a password is required"], left: ["2"])
-        #expect(failed.message == "This needs the admin password, and Brewski can't ask for that yet. "
+        #expect(failed.message == "This needs the admin password, but Brewski couldn't ask for it. "
             + "Keka is still installed. But parts of it may be gone.")
-        #expect(failed.advice == "Uninstall it again to finish.")
+        #expect(failed.advice?.hasSuffix(" Uninstall it again to finish.") == true)
     }
 
     @Test func whenHomebrewRefused() {

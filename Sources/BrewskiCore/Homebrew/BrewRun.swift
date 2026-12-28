@@ -15,8 +15,12 @@ public final class BrewRun: Sendable {
     private let state = Mutex(State())
     private let supervisor: Supervisor
 
-    init(runner: BrewRunner, command: BrewCommand, dataLimit: Int?) {
-        supervisor = Supervisor(runner: runner, command: command, separatesErrors: dataLimit != nil)
+    init(
+        runner: BrewRunner, command: BrewCommand, dataLimit: Int?,
+        passwords: PasswordHelper? = nil, onRequest: (@Sendable (PasswordRequest?) -> Void)? = nil
+    ) {
+        supervisor = Supervisor(
+            runner: runner, command: command, separatesErrors: dataLimit != nil, passwords: passwords, onRequest: onRequest)
         supervisor.start(
             onOutput: { [self] bytes, isError in
                 state.withLock { state in
@@ -29,10 +33,10 @@ public final class BrewRun: Sendable {
                     }
                 }
             },
-            onEnd: { [self] outcome in
+            onEnd: { [self] outcome, stoppedAt in
                 let (result, waiting) = state.withLock { state in
                     state.assembler.finish()
-                    let result = BrewResult(outcome: outcome, output: state.assembler.snapshot)
+                    let result = BrewResult(outcome: outcome, output: state.assembler.snapshot, stoppedAt: stoppedAt)
                     state.result = result
                     defer { state.waiting = [] }
                     return (result, state.waiting)
@@ -57,6 +61,20 @@ public final class BrewRun: Sendable {
         supervisor.stop()
     }
 
+    /// Whether everything has stopped but a step that runs as administrator. That can't be stopped, so
+    /// it isn't over until that is done.
+    var isWaitingForAdministrator: Bool { supervisor.isWaitingForAdministrator.withLock(\.self) }
+
+    /// No longer waits for such a step. For quitting, which shouldn't take as long as an installer.
+    func leaveAdministratorAlone() {
+        supervisor.leaveAdministratorAlone()
+    }
+
+    /// Hands over the password that was asked for. It is wiped in any case.
+    func answer(_ request: PasswordRequest.ID, with secret: Secret) {
+        supervisor.answer(request, with: secret)
+    }
+
     /// Waits for the end. Can be asked for more than once.
     public func result() async -> BrewResult {
         await withCheckedContinuation { continuation in
@@ -73,7 +91,7 @@ public final class BrewRun: Sendable {
 /// All of it happens on `queue`, which is what makes this safe to share.
 private final class Supervisor: @unchecked Sendable {
     typealias OutputHandler = @Sendable (_ bytes: UnsafeRawBufferPointer, _ isError: Bool) -> Void
-    typealias EndHandler = @Sendable (BrewOutcome) -> Void
+    typealias EndHandler = @Sendable (BrewOutcome, BrewResult.StoppedAt) -> Void
 
     private enum Phase {
         case notStarted
@@ -94,6 +112,9 @@ private final class Supervisor: @unchecked Sendable {
     private let runner: BrewRunner
     private let command: BrewCommand
     private let separatesErrors: Bool
+    private let passwords: PasswordHelper?
+    private let onRequest: (@Sendable (PasswordRequest?) -> Void)?
+    let isWaitingForAdministrator = Mutex(false)
     private let queue = DispatchQueue(label: "brewski.brew", qos: .userInitiated)
 
     private var phase = Phase.notStarted
@@ -107,8 +128,17 @@ private final class Supervisor: @unchecked Sendable {
     private var activity: (any NSObjectProtocol)?
     private var onOutput: OutputHandler?
     private var onEnd: EndHandler?
+    /// Only there while the command runs and nobody cancelled it.
+    private var desk: PasswordDesk?
+    private var stoppedAt = BrewResult.StoppedAt.anyPoint
+    private var leavesAdministratorAlone = false
 
-    init(runner: BrewRunner, command: BrewCommand, separatesErrors: Bool) {
+    init(
+        runner: BrewRunner, command: BrewCommand, separatesErrors: Bool,
+        passwords: PasswordHelper?, onRequest: (@Sendable (PasswordRequest?) -> Void)?
+    ) {
+        self.passwords = passwords
+        self.onRequest = onRequest
         self.runner = runner
         self.command = command
         self.separatesErrors = separatesErrors
@@ -126,22 +156,37 @@ private final class Supervisor: @unchecked Sendable {
         queue.async { [self] in
             guard !isCancelled else { return }
             isCancelled = true
+            // Whatever happens next, nobody is asked for a password any more.
+            defer { closeDesk() }
             // If it just ended by itself, that is what gets reported.
             guard case .running = phase, let child, !child.hasExited else { return }
+            if desk?.hasOpenQuestion == true { stoppedAt = .password }
+            // Before the desk closes, so Homebrew stops and doesn't take it for something that went wrong.
             askToStop(child)
         }
+    }
+
+    func answer(_ request: PasswordRequest.ID, with secret: Secret) {
+        queue.async { [self] in
+            if let desk { desk.answer(request, with: secret) } else { secret.erase() }
+        }
+    }
+
+    func leaveAdministratorAlone() {
+        queue.async { [self] in leavesAdministratorAlone = true }
     }
 
     // MARK: Running
 
     private func launch() {
         guard !isCancelled else { return end(.cancelled) }
+        openDesk()
         let child: ChildProcess
         do {
             child = try ChildProcess(
                 executable: runner.executable,
                 arguments: command.arguments,
-                environment: command.fullEnvironment(for: runner.executable),
+                environment: command.fullEnvironment(for: runner.executable, passwordProgram: desk?.program),
                 separatesErrors: separatesErrors
             )
         } catch {
@@ -149,7 +194,8 @@ private final class Supervisor: @unchecked Sendable {
         }
         self.child = child
         phase = .running
-        activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Running Homebrew")
+        desk?.serve(child.pid)
+        stayAwake(true)
         watch(child.output, isError: false)
         if let errors = child.separateErrors { watch(errors, isError: true) }
 
@@ -159,6 +205,30 @@ private final class Supervisor: @unchecked Sendable {
         watcher.setRegistrationHandler { [self] in checkForExit(isAnnounced: false) }
         exitWatcher = watcher
         watcher.activate()
+    }
+
+    private func stayAwake(_ isNeeded: Bool) {
+        if isNeeded, activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Running Homebrew")
+        } else if !isNeeded, let activity {
+            ProcessInfo.processInfo.endActivity(activity)
+            self.activity = nil
+        }
+    }
+
+    /// If that doesn't work the command runs without it, and says so once it needs the password.
+    private func openDesk() {
+        guard let passwords else { return }
+        desk = try? PasswordDesk(helper: passwords, queue: queue) { [self] request in
+            // Nothing happens until someone comes back to type it, so the Mac may sleep in the meantime.
+            stayAwake(request == nil)
+            onRequest?(request)
+        }
+    }
+
+    private func closeDesk() {
+        desk?.close()
+        desk = nil
     }
 
     private func watch(_ file: Int32, isError: Bool) {
@@ -212,7 +282,7 @@ private final class Supervisor: @unchecked Sendable {
 
     private func askToStop(_ child: ChildProcess) {
         phase = .askedToStop(since: .now)
-        family = ProcessFamily(leader: child.pid)
+        family = ProcessFamily(leader: child.pid, pretendSudo: passwords.map(\.sudo).flatMap { $0.isAdministrator ? nil : $0 })
         family.refresh()
         // What Ctrl-C does. It is the only signal Homebrew holds back while it is halfway through
         // something, and it passes it on to the helpers it gave a group of their own.
@@ -230,7 +300,12 @@ private final class Supervisor: @unchecked Sendable {
         family.refresh()
         let hasExited = child.hasExited
         let remaining = family.others + (hasExited ? [] : [child.pid])
-        if remaining.isEmpty { return finish() }
+        // An installer, for example. It goes on by itself, and nothing else may start before it is done.
+        let isAdministratorBusy = family.hasAdministratorStep && !leavesAdministratorAlone
+        if remaining.isEmpty, !family.hasAdministrators || leavesAdministratorAlone { return finish() }
+        isWaitingForAdministrator.withLock { $0 = remaining.isEmpty && isAdministratorBusy }
+        // Not if it only asked for the password: without one nothing was done.
+        if hasExited, family.hasAdministratorStep, stoppedAt == .anyPoint { stoppedAt = .administratorStep }
 
         switch phase {
         case .askedToStop(let since):
@@ -246,7 +321,7 @@ private final class Supervisor: @unchecked Sendable {
             }
         case .forced(let since):
             remaining.forEach { kill($0, SIGKILL) }
-            if hasExited, since.duration(to: .now) >= Self.giveUpTime { finish() }
+            if hasExited, !isAdministratorBusy, since.duration(to: .now) >= Self.giveUpTime { finish() }
         case .notStarted, .running, .draining, .ended:
             break
         }
@@ -269,13 +344,14 @@ private final class Supervisor: @unchecked Sendable {
 
     private func end(_ outcome: BrewOutcome) {
         phase = .ended
+        closeDesk()
         stopTimer?.cancel()
         exitWatcher?.cancel()
         readers.values.forEach { $0.cancel() }
-        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        stayAwake(false)
         let onEnd = onEnd
         // The handlers and sources hold on to this object, and this object to them.
-        (stopTimer, exitWatcher, activity, readers, onOutput, self.onEnd) = (nil, nil, nil, [:], nil, nil)
-        onEnd?(outcome)
+        (stopTimer, exitWatcher, readers, onOutput, self.onEnd) = (nil, nil, [:], nil, nil)
+        onEnd?(outcome, stoppedAt)
     }
 }

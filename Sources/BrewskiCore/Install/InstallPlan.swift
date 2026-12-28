@@ -12,6 +12,8 @@ public struct InstallPlan: Hashable, Sendable {
     public let updates: [ChangePart]
     /// Names of what has to be built on this Mac first, which takes long.
     public let builtFromSource: [String]
+    /// The dry run doesn't mention it, so it is looked up separately. See `Installer`.
+    public internal(set) var password = PasswordNeed.notKnown
 }
 
 /// What came of asking Homebrew beforehand.

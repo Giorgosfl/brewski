@@ -55,7 +55,7 @@ extension JobReport {
             } else if result.output.isEmpty {
                 ["It wasn't started.", isHere]
             } else {
-                ["It was stopped halfway.", isHere]
+                [result.stoppedText, isHere]
             }
         case .couldNotStart(let message):
             sentences = ["Homebrew couldn't be started: \(message).", isHere]

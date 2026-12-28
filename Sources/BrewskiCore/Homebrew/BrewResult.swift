@@ -16,10 +16,22 @@ public enum BrewOutcome: Hashable, Sendable {
 public struct BrewResult: Sendable {
     public let outcome: BrewOutcome
     public let output: BrewOutput
+    /// What it was doing when it was cancelled. Says nothing about any other outcome.
+    public let stoppedAt: StoppedAt
 
-    public init(outcome: BrewOutcome, output: BrewOutput) {
+    public enum StoppedAt: Hashable, Sendable {
+        case anyPoint
+        /// It asked for the password, and didn't get one.
+        case password
+        /// Something ran as administrator. That can't be stopped, so it went on to its end, but
+        /// Homebrew wasn't there any more to keep a record of it.
+        case administratorStep
+    }
+
+    public init(outcome: BrewOutcome, output: BrewOutput, stoppedAt: StoppedAt = .anyPoint) {
         self.outcome = outcome
         self.output = output
+        self.stoppedAt = stoppedAt
     }
 }
 

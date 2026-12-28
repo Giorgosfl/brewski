@@ -145,7 +145,7 @@ import Testing
         let app = try #require(try await answer(for: Sample.zip).plan?.apps.first)
         #expect(app.appNames == ["Sample Zip.app"])
         #expect(app.isReopened)
-        #expect(app.needsPassword)
+        #expect(app.password == .certain)
     }
 
     // MARK: All
@@ -181,7 +181,7 @@ import Testing
         #expect(updater.result(of: Sample.json)?.report.message
             == "Homebrew says: “sample-json: something nobody has seen before”. sample-json is still at version 1.0.")
         #expect(updater.result(of: Sample.zip)?.report.message
-            == "This needs the admin password, and Brewski can't ask for that yet. Sample Zip is still at version 1.0.")
+            == "This needs the admin password, but Brewski couldn't ask for it. Sample Zip is still at version 1.0.")
         #expect(updater.failures.count == 2)
         #expect(updates.count == 2)
 

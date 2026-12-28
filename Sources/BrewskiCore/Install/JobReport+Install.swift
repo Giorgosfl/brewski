@@ -40,7 +40,11 @@ extension JobReport {
             } else if result.output.isEmpty {
                 [isHere]
             } else {
-                ["It was stopped halfway.", isHere]
+                [result.stoppedText, isHere]
+            }
+            if isInstalled != true, result.stoppedAt == .administratorStep {
+                sentences.append("Parts of it may be on this Mac.")
+                advice = "Install it again to finish. After that you can also uninstall it."
             }
         case .couldNotStart(let message):
             sentences = ["Homebrew couldn't be started: \(message).", isHere]

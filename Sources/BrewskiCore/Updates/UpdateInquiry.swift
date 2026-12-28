@@ -13,6 +13,7 @@ struct UpdateInquiry {
     let installed: InstalledContents?
     /// Finds items in the catalog.
     let lookUp: (CatalogItem.ID) -> CatalogItem?
+    var account = Account.current
     /// Called when it has to look at one thing after another, with how many are done.
     let progress: (Int) -> Void
 
@@ -189,6 +190,11 @@ struct UpdateInquiry {
               let described = try? AppDescription.all(in: info.data), described.count == requested.count
         else { return .unclear(BrewOutput(lines: notes.words + info.messages.lines)) }
 
+        // Each is looked at by itself then, so the others can go on.
+        if described.contains(where: \.needsPassword), let refusal = PasswordNeed.certain.refusal(for: account) {
+            return .failed(refusal, BrewOutput(lines: notes.words))
+        }
+
         for kind in CatalogItem.Kind.allCases {
             let missing = described.flatMap { $0.needs }.filter { need in
                 need.kind == kind && installed.item(named: need.token, kind: kind) == nil
@@ -224,7 +230,8 @@ struct UpdateInquiry {
                 displayName: item.item.displayName,
                 appNames: record?.appNames ?? [],
                 isReopened: record?.isQuitFirst ?? false,
-                needsPassword: description?.needsPassword == true || record?.steps.contains(where: \.needsPassword) == true
+                password: description?.needsPassword == true
+                    ? .certain : record?.steps.contains(where: \.needsPassword) == true ? .probable : .notKnown
             ))
         }
         return .found(plan, notes)
@@ -291,38 +298,5 @@ extension [ChangePart] {
 extension [String] {
     fileprivate var unique: [String] {
         reduce(into: []) { found, name in if !found.contains(name) { found.append(name) } }
-    }
-}
-
-/// What `brew info` says about the newest version of an app, as far as an update needs to know.
-struct AppDescription {
-    /// With and without the source.
-    let names: [String]
-    let needs: [CatalogItem.ID]
-    let needsPassword: Bool
-
-    static func all(in data: Data) throws -> [AppDescription] {
-        try JSONDecoder().decode(JSONValue.self, from: data)["casks"]?.list?.map(AppDescription.init) ?? []
-    }
-
-    private init(_ cask: JSONValue) {
-        names = [cask["token"]?.text, cask["full_token"]?.text].compactMap(\.self)
-        let needs = cask["depends_on"]
-        self.needs = (needs?["cask"]?.texts ?? []).map { .init(kind: .app, token: $0) }
-            + (needs?["formula"]?.texts ?? []).map { .init(kind: .commandLineTool, token: $0) }
-        needsPassword = (cask["artifacts"]?.list ?? []).contains { artifact in
-            artifact["pkg"] != nil || artifact["installer"]?.isRunAsAdministrator == true
-        }
-    }
-}
-
-extension JSONValue {
-    /// Whether `"sudo": true` is anywhere in it.
-    fileprivate var isRunAsAdministrator: Bool {
-        switch self {
-        case .list(let list): list.contains(where: \.isRunAsAdministrator)
-        case .object(let object): object["sudo"]?.flag == true || object.values.contains(where: \.isRunAsAdministrator)
-        case .text, .flag, .other: false
-        }
     }
 }

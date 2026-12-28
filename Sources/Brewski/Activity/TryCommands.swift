@@ -29,7 +29,11 @@
                     button("Print Without End", "endless", runner)
                     Divider()
                     button("Ask a Question", "asks", runner)
-                    button("Ask for a Password", "asks-terminal", runner)
+                    button("Ask for a Password in a Terminal", "asks-terminal", runner)
+                    // These need a link to `PretendSudo` next to the fake `brew`. See `scripts/fake-brew`.
+                    button("Need the Password", "administrator", runner)
+                    button("Need the Password Twice", "administrator password-script", runner)
+                    button("Need the Password for Something Long", "administrator password-slow", runner)
                     button("Ignore Cancel", "stubborn", runner)
                     Button("Queue 100") {
                         for number in 1...100 {
