@@ -131,6 +131,7 @@ struct PhasingOutView: View {
             .frame(minWidth: 300, maxWidth: .infinity, maxHeight: .infinity)
             .layoutPriority(1)
         }
+        .chosenItem(selected?.installed.item)
         // The details belong to a row, so they close when it is gone.
         .onChange(of: selected == nil) { _, isGone in
             if isGone { selection = nil }

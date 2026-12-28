@@ -3,6 +3,8 @@ import BrewskiCore
 
 /// Makes sure Brewski doesn't quit halfway through something, and doesn't leave `brew` behind.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// Here because a notification can lead to a section.
+    let navigation = Navigation()
     let catalog = CatalogStore(provider: HomebrewCatalog())
     let queue = BrewQueue(passwords: .forBrewski, quietLimit: Patience.forJobs ?? BrewQueue.usualQuietLimit)
     private(set) lazy var homebrew = HomebrewModel(locator: .forApp, queue: queue, key: HomebrewModel.keyForApp)
@@ -46,12 +48,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         doctor: Doctor(queue: queue, homebrew: homebrew)
     )
 
+    private(set) lazy var notices = UpdateNotices(
+        updates: updates,
+        desk: MacNotifications.make { [weak self] in self?.showUpdates() },
+        isInFront: { NSApplication.shared.isActive }
+    )
+
     private var isClosing = false
     private var terminationSignal: (any DispatchSourceSignal)?
 
     /// Before the first window, or that would open in the wrong colours.
     func applicationWillFinishLaunching(_ notification: Notification) {
         _ = appearance
+        _ = notices
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -66,6 +75,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         source.activate()
         terminationSignal = source
+        lookForUpdatesNowAndThen()
+    }
+
+    /// Only decides whether it is time to look. How often that is, is up to the settings.
+    private func lookForUpdatesNowAndThen() {
+        let timer = Timer(timeInterval: 10 * 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.changes.checkForUpdatesIfDue() }
+        }
+        timer.tolerance = 60
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// After a click on the notification.
+    private func showUpdates() {
+        navigation.show(.updates)
+        // As a click in the Dock does: brings the window back if it was closed.
+        NSWorkspace.shared.open(Bundle.main.bundleURL)
     }
 
     /// Something may have been installed or removed in a terminal in the meantime. Looking takes
@@ -75,6 +101,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         homebrew.lookAgain()
         installed.startRefresh()
         changes.checkForUpdatesIfDue()
+        notices.sawUpdates()
+        Task { await notices.lookAtPermission() }
+    }
+
+    func applicationDidResignActive(_ notification: Notification) {
+        notices.sawUpdates()
     }
 
     /// Closing the window normally quits. Not while something runs: it goes on, and clicking

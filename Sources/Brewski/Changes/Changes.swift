@@ -27,12 +27,16 @@ struct Changes {
         ItemActivity(of: id, in: queue, installed)
     }
 
+    /// Whether a question is open.
+    var isAsking: Bool {
+        installer.check != nil || uninstaller.check != nil || updater.check != nil || cleaner.check != nil
+            || approver.check != nil
+    }
+
     /// Looks for updates if the last time is long enough ago. For moments at which Brewski may do
     /// that by itself. Not while a question is open, because that would have to wait for it.
     func checkForUpdatesIfDue() {
-        guard installer.check == nil, uninstaller.check == nil, updater.check == nil, cleaner.check == nil,
-              approver.check == nil
-        else { return }
+        guard !isAsking else { return }
         #if DEBUG
             // Checking changes Homebrew's own data. A copy for trying things out only does that by
             // itself when it was told which Homebrew to use.

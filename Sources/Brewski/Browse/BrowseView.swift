@@ -38,10 +38,22 @@ struct BrowseView: View {
             }
         }
         .animation(.easeOut(duration: reducesMotion ? 0.15 : 0.25), value: opened)
+        .chosenItem(item ?? selectedRow)
         // Runs again, cancelling the previous run, whenever the text, filter or catalog changes.
         .task(id: SearchModel.Input(text: search.text, filter: search.filter, revision: catalog.revision)) {
             await search.run(over: catalog.items)
         }
+    }
+
+    /// Only if it is in the list that is on screen. Another list may have replaced the one it was chosen in.
+    private var selectedRow: CatalogItem? {
+        guard let selection else { return nil }
+        let isThere = switch history.pageBehind {
+        case .home, .item: false
+        case .group(let group): catalog.guide.items(in: group).contains(selection)
+        case .list, .results: search.results?.contains { $0.id == selection } ?? false
+        }
+        return isThere ? catalog.item(selection) : nil
     }
 
     @ViewBuilder private func behind(isActive: Bool) -> some View {

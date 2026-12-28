@@ -12,6 +12,10 @@ struct ItemDetailView: View {
     let changes: Changes
 
     var body: some View {
+        page.chosenItem(item)
+    }
+
+    @ViewBuilder private var page: some View {
         if let item {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

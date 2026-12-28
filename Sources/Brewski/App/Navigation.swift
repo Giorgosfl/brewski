@@ -80,6 +80,9 @@ extension EnvironmentValues {
 /// What the menu bar offers for getting around.
 struct NavigationCommands: Commands {
     let navigation: Navigation
+    let catalog: CatalogStore
+    let homebrew: HomebrewModel
+    let changes: Changes
 
     var body: some Commands {
         CommandGroup(before: .toolbar) {
@@ -91,10 +94,28 @@ struct NavigationCommands: Commands {
             Button("Back") { navigation.goBack() }
                 .keyboardShortcut("[")
                 .disabled(!navigation.canGoBack)
+            Button("Refresh", action: refresh)
+                .keyboardShortcut("r")
+                .disabled(navigation.section == .updates && !changes.updates.canCheck)
             Divider()
         }
         CommandGroup(after: .textEditing) {
             Button("Find") { navigation.startSearching() }.keyboardShortcut("f")
         }
+    }
+
+    /// Gets the newest of what is on screen. In Health that is only what is installed: the security check
+    /// sends something out, so it has its own button.
+    private func refresh() {
+        if navigation.section == .updates {
+            changes.updater.clearResults()
+            changes.updates.check()
+            return
+        }
+        homebrew.lookAgain()
+        changes.installed.startRefresh()
+        guard navigation.section == .browse else { return }
+        Task { await catalog.load() }
+        Task { await catalog.popular.refresh() }
     }
 }
