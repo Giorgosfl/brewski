@@ -17,7 +17,7 @@ struct SecurityDetailView: View {
                 // One lazy stack with everything in it: a single tool can have hundreds of problems, and
                 // only what is on screen is made.
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    header(installed)
+                    HealthDetailHeader(installed: installed, showsToken: showsToken) {}
                     if let problem = report.problem(of: installed.id) {
                         whatToDo(problem)
                         if problem.isAboutNewest { explanation(of: .aboutNewest) }
@@ -45,32 +45,6 @@ struct SecurityDetailView: View {
                 description: Text("Choose something from the list to read about it.")
             )
         }
-    }
-
-    private func header(_ installed: InstalledItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(installed.item.displayName)
-                .font(.largeTitle.bold())
-                .textSelection(.enabled)
-                .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 12) {
-                Label(installed.item.kind.title, systemImage: installed.item.kind.symbol)
-                    .foregroundStyle(.secondary)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(installed.item.kind.title)
-                    .accessibilityAddTraits(.isStaticText)
-                if installed.isHeld { ItemMark.held }
-            }
-            if !facts(installed).isEmpty {
-                Text(facts(installed)).foregroundStyle(.secondary).textSelection(.enabled)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func facts(_ installed: InstalledItem) -> String {
-        let version = installed.version.flatMap { $0 == "latest" ? nil : "Installed version: \($0)" }
-        return [version, showsToken ? installed.item.token : nil].compactMap(\.self).joined(separator: " · ")
     }
 
     private func whatToDo(_ problem: SecurityReport.Problem) -> some View {

@@ -45,7 +45,8 @@ struct InstalledReader: Sendable {
             item: CatalogItem(kind: kind, token: name, displayName: name),
             // In no particular order here, so with several there is no telling which is in use.
             version: versions.count == 1 ? versions[0] : nil,
-            versions: versions
+            versions: versions,
+            knowledge: .nothing
         )
     }
 }
@@ -77,6 +78,8 @@ extension InstalledItem {
             isHeld: isHeld,
             isExtra: isExtra,
             updatesItself: updatesItself,
+            needs: needs,
+            knowledge: knowledge,
             oldNames: oldNames
         )
     }

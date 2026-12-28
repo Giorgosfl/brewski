@@ -34,11 +34,15 @@ public struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
         public let date: String?
         /// `deprecation_replacement_cask` or `_formula` / `disable_replacement_cask` or `_formula`.
         public let replacement: ID?
+        /// `disable_date` of something that is only deprecated so far: the day from which it can't be
+        /// installed any more. `nil` when Homebrew hasn't set one, and in `disabling`, where it is `date`.
+        public let plannedEnd: String?
 
-        public init(reason: String? = nil, date: String? = nil, replacement: ID? = nil) {
+        public init(reason: String? = nil, date: String? = nil, replacement: ID? = nil, plannedEnd: String? = nil) {
             self.reason = reason
             self.date = date
             self.replacement = replacement
+            self.plannedEnd = plannedEnd
         }
     }
 

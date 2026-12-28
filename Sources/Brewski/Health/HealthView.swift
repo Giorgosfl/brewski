@@ -3,13 +3,14 @@ import SwiftUI
 /// What there is to look at in Health. Each gets a case here and a view in `HealthView`; the switch
 /// between them appears by itself as soon as there are two.
 enum HealthArea: String, CaseIterable, Identifiable {
-    case security
+    case security, phasingOut
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .security: "Security"
+        case .phasingOut: "Phasing out"
         }
     }
 }
@@ -39,6 +40,7 @@ struct HealthView: View {
     @ViewBuilder private var content: some View {
         switch area {
         case .security: SecurityView(changes: changes, catalog: catalog, homebrew: homebrew)
+        case .phasingOut: PhasingOutView(changes: changes, catalog: catalog, homebrew: homebrew)
         }
     }
 }

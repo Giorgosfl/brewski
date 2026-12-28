@@ -33,6 +33,8 @@ enum InstalledDecoding {
                 isHeld: entry.flag(.pinned),
                 // Without a clear answer it counts as chosen, so it isn't hidden among the extras.
                 isExtra: !known.isEmpty && known.allSatisfy { $0.wasChosen == false },
+                needs: known.contains { $0.needs != nil } ? known.flatMap { $0.needs ?? [] } : nil,
+                knowledge: entry.isFromInstalledTool ? .ownCopy(isOfficial: entry.text(.tap) == "homebrew/core") : .list,
                 oldNames: entry.names(.oldnames)
             )
         }
@@ -41,11 +43,22 @@ enum InstalledDecoding {
     private struct Version: Decodable {
         let version: String
         let wasChosen: Bool?
+        let needs: [CatalogItem.ID]?
 
         init(from decoder: any Decoder) throws {
             let entry = try decoder.container(keyedBy: CatalogDecoding.Key.self)
             version = try entry.name(.version)
             wasChosen = try? entry.decode(Bool.self, forKey: .installedOnRequest)
+            needs = (try? entry.decode([CatalogDecoding.Tolerant<Need>].self, forKey: .runtimeDependencies))?
+                .compactMap { $0.value.map { .init(kind: .commandLineTool, token: $0.name) } }
+        }
+    }
+
+    private struct Need: Decodable {
+        let name: String
+
+        init(from decoder: any Decoder) throws {
+            name = try decoder.container(keyedBy: CatalogDecoding.Key.self).name(.fullName)
         }
     }
 
@@ -63,9 +76,25 @@ enum InstalledDecoding {
                 versions: [version].compactMap(\.self),
                 isHeld: entry.flag(.pinned),
                 updatesItself: entry.flag(.autoUpdates),
+                knowledge: entry.isFromInstalledApp ? .ownCopy(isOfficial: entry.text(.tap) == "homebrew/cask") : .list,
                 oldNames: entry.names(.oldTokens)
             )
         }
+    }
+}
+
+/// When no list has an item any more, Homebrew falls back on what it kept when it installed it. It
+/// doesn't say so, but it shows in where the description comes from. Seen in Homebrew 7.
+extension KeyedDecodingContainer where Key == CatalogDecoding.Key {
+    /// From a list it is `Formula/c/cowsay.rb`. The copy is in the folder of the tool itself:
+    /// `../../../../Cellar/cowsay/3.8/.brew/cowsay.rb`.
+    fileprivate var isFromInstalledTool: Bool {
+        text(.rubySourcePath)?.contains("/.brew/") == true
+    }
+
+    /// From a list it is `Casks/f/firefox.rb`. For the copy it is there, but empty.
+    fileprivate var isFromInstalledApp: Bool {
+        contains(.rubySourcePath) && text(.rubySourcePath) == nil
     }
 }
 

@@ -45,9 +45,7 @@ private struct ItemDetails: View {
             InstallArea(item: item, changes: changes)
             if installed != nil { UpdateArea(item: item, showsToken: showsToken, changes: changes) }
             if installed != nil { UninstallArea(item: item, showsToken: showsToken, changes: changes) }
-            if let notice {
-                NoticeBanner(notice: notice)
-            }
+            ItemNotice(item: item, changes: changes)
             if showsToken {
                 DetailSection("Name in Homebrew") {
                     Text(item.token).textSelection(.enabled)
@@ -123,7 +121,6 @@ private struct ItemDetails: View {
 
     // MARK: - What there is to show
 
-    private var notice: NoticeWording? { NoticeWording(item) }
     private var summary: String? { item.summary?.trimmedOrNil }
     private var caveats: String? { item.caveats?.trimmedOrNil }
 
@@ -145,7 +142,7 @@ private struct ItemDetails: View {
     }
 
     private var hasNothingToTell: Bool {
-        installed == nil && notice == nil && summary == nil && version == nil && homepage == nil
+        installed == nil && !item.isDeprecated && !item.isDisabled && summary == nil && version == nil && homepage == nil
             && item.dependencies.isEmpty && caveats == nil
     }
 }

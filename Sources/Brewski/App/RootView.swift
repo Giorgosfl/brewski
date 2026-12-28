@@ -8,11 +8,11 @@ struct RootView: View {
     let search: SearchModel
     let changes: Changes
 
-    @ViewState private var section: AppSection? = .browse
+    @ViewState private var navigation = Navigation()
 
     var body: some View {
         NavigationSplitView {
-            List(AppSection.allCases, selection: $section) { section in
+            List(AppSection.allCases, selection: $navigation.section) { section in
                 Label(section.title, systemImage: section.symbol)
                     .badge(section == .updates ? changes.updates.count : 0)
             }
@@ -27,8 +27,9 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 ActivityArea(queue: changes.queue)
             }
-            .navigationTitle((section ?? .browse).title)
+            .navigationTitle((navigation.section ?? .browse).title)
         }
+        .environment(\.openPage, OpenPage(catalog: catalog, search: search, navigation: navigation))
         .frame(minWidth: 860, minHeight: 480)
         .installQuestion(changes.installer, lookAlikes: catalog.lookAlikes)
         .uninstallQuestion(changes.uninstaller, lookAlikes: lookAlikes)
@@ -49,9 +50,9 @@ struct RootView: View {
     }
 
     @ViewBuilder private var sectionContent: some View {
-        switch section ?? .browse {
+        switch navigation.section ?? .browse {
         case .browse:
-            BrowseView(catalog: catalog, changes: changes, search: search)
+            BrowseView(catalog: catalog, changes: changes, search: search, navigation: navigation)
         case .installed:
             InstalledView(changes: changes, catalog: catalog, homebrew: homebrew)
         case .updates:

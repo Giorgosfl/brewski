@@ -61,6 +61,7 @@ struct CatalogTable: NSViewRepresentable {
         scrollView.documentView = table
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
+        context.coordinator.watchSize(of: scrollView)
         return scrollView
     }
 
@@ -81,6 +82,9 @@ struct CatalogTable: NSViewRepresentable {
         private var place = Place.startsOver(unlessChanged: 0)
         /// The table also reports selections made from code. Those aren't the person's choice.
         private var isUpdating = false
+        /// The last selection that was visible, whoever made it.
+        private var shownSelection: CatalogItem.ID?
+        private var isRevealPending = false
 
         init(selection: Binding<CatalogItem.ID?>, changes: Changes) {
             self.selection = selection
@@ -175,14 +179,48 @@ struct CatalogTable: NSViewRepresentable {
 
         private func showSelection() {
             let id = selection.wrappedValue
+            if id == nil { shownSelection = nil }
             let selected = table.selectedRow
             if selected >= 0, let item = item(at: selected), item.id == id { return }
             // The selected item can be missing here. The section then closes its details.
             if let id, let row = row(of: id) {
                 table.selectRowIndexes([row], byExtendingSelection: false)
+                // Not when it only got lost for a moment because the items changed: then someone may
+                // have scrolled away from it on purpose.
+                if id != shownSelection {
+                    shownSelection = id
+                    isRevealPending = true
+                    revealSelection()
+                }
             } else if selected >= 0 {
                 table.deselectAll(nil)
             }
+        }
+
+        /// Scrolls to what was selected from elsewhere, and puts it in the middle. A table that is new has
+        /// no size yet, and then this waits until it does.
+        @objc private func revealSelection() {
+            guard isRevealPending else { return }
+            let row = table.selectedRow
+            guard row >= 0 else {
+                isRevealPending = false
+                return
+            }
+            let visible = table.visibleRect
+            guard visible.height >= CatalogRow.height else { return }
+            isRevealPending = false
+            let place = table.rect(ofRow: row)
+            guard !visible.contains(place) else { return }
+            let end = table.rect(ofRow: table.numberOfRows - 1).maxY
+            table.scroll(NSPoint(x: 0, y: max(0, min(end - visible.height, place.midY - visible.height / 2))))
+        }
+
+        /// Calls back whenever the part of the list that can be seen gets another size.
+        func watchSize(of scrollView: NSScrollView) {
+            scrollView.contentView.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(revealSelection), name: NSView.frameDidChangeNotification,
+                object: scrollView.contentView)
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int {
@@ -213,7 +251,8 @@ struct CatalogTable: NSViewRepresentable {
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isUpdating else { return }
             let row = table.selectedRow
-            selection.wrappedValue = row >= 0 ? item(at: row)?.id : nil
+            shownSelection = row >= 0 ? item(at: row)?.id : nil
+            selection.wrappedValue = shownSelection
         }
     }
 

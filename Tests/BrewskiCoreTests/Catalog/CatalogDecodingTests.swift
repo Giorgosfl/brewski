@@ -49,6 +49,20 @@ import Testing
         ))
     }
 
+    /// Homebrew gives that date long before, as long as the item is only deprecated.
+    @Test func readsWhenSomethingWillBecomeUnavailable() throws {
+        let entries = """
+            [{"name": "a", "deprecated": true, "deprecation_date": "2026-07-17", "disabled": false, "disable_date": "2027-01-05"},
+             {"name": "b", "deprecated": true, "disabled": true, "disable_date": "2026-01-05"},
+             {"name": "c", "deprecated": true, "disabled": false, "disable_date": null}]
+            """
+        let items = try CatalogDecoding.items(of: .commandLineTool, from: Data(entries.utf8))
+        #expect(items.map(\.deprecation?.plannedEnd) == ["2027-01-05", nil, nil])
+        #expect(items[1].disabling == .init(date: "2026-01-05"))
+        // Neither one nor the other yet, so nothing to warn about.
+        #expect(apps[0].deprecation == nil)
+    }
+
     @Test func emptyFieldsAreLeftOut() {
         #expect(apps[2] == CatalogItem(kind: .app, token: "bare", displayName: "bare"))
     }
