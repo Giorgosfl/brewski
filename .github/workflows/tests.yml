@@ -1,0 +1,35 @@
+# Builds Brewski and runs the tests.
+#
+# Only runs by hand for now: Actions > Tests > Run workflow. While the repo is private, every minute on a
+# Mac costs money ($0.062 in December 2026). It is free once the repo is public. To run it for every
+# push to main and every pull request then, take the # away from the three lines under "on:".
+name: Tests
+
+on:
+  workflow_dispatch:
+  # push:
+  #   branches: [main]
+  # pull_request:
+
+# Reading the code is all it needs, also for a pull request from someone else.
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    # Apple silicon with Xcode 27, so Swift 6.4 as on the Mac Brewski is made on. What is on it:
+    # https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      # Pinned to a commit, because a tag can be moved to other code. This one is v7.0.1.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: swift --version
+      - run: swift build --build-tests
+      - run: swift test --skip-build
