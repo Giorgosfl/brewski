@@ -18,22 +18,36 @@ private struct CleanupSheet: View {
 
     var body: some View {
         ConfirmationSheet(
-            title: plan.question,
-            action: .confirmRemoval(plan.kind == .tools ? "Uninstall" : "Remove", cleaner.confirm),
+            mark: SheetMark(symbol: "shippingbox", .amber),
+            title: title,
+            subtitle: Text(texts[0]),
+            action: plan.kind == .tools
+                ? .confirmRemoval("Uninstall", cleaner.confirm) : .confirmDeliberately("Clean Up", cleaner.confirm),
             cancel: cleaner.cancel
         ) {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
                 if check.hasChanged {
-                    Label(changedText, systemImage: "arrow.triangle.2.circlepath")
-                        .fixedSize(horizontal: false, vertical: true)
+                    NoteBox(tone: .warning, symbol: symbol) { Text(changedText).fixedSize(horizontal: false, vertical: true) }
                 }
-                ForEach(plan.consequences, id: \.self) { paragraph($0) }
-                PartList(sections: plan.groups.map(PartList.Section.init))
+                // All of it is in the preview behind this, unless that has changed.
+                if check.hasChanged || plan.kind == .tools {
+                    PartList(sections: plan.groups.map { group in
+                        var section = PartList.Section(title: group.title, leftovers: group.leftovers)
+                        section.showsCount = false
+                        return section
+                    })
+                } else {
+                    DetailGroup {
+                        ForEach(plan.groups, id: \.title) { group in
+                            DetailLine(group.title, size(of: group.leftovers), isCode: true)
+                        }
+                    }
+                }
+                ForEach(texts.dropFirst(), id: \.self) { SheetLine(text: $0) }
                 if check.warnings.isEmpty {
                     WordsOnDemand(title: plan.kind.title, words: check.words)
                 } else {
-                    paragraph("Homebrew also says:")
-                    HomebrewWords(title: plan.kind.title, words: check.warnings)
+                    SheetWarnings(title: plan.kind.title, words: check.warnings)
                 }
             }
         }
@@ -42,11 +56,26 @@ private struct CleanupSheet: View {
         }
     }
 
-    private let changedText = "This is more than what you said yes to, so nothing was removed. This is the new list."
-
-    private func paragraph(_ text: String) -> some View {
-        Text(text).fixedSize(horizontal: false, vertical: true)
+    private func size(of leftovers: [Leftover]) -> String {
+        let known = leftovers.compactMap(\.bytes)
+        if known.isEmpty { return "size unknown" }
+        // What Homebrew doesn't say the size of comes on top.
+        return known.reduce(0, +).asSize + (known.count < leftovers.count ? " or more" : "")
     }
+
+    private let symbol = "arrow.triangle.2.circlepath"
+
+    /// Without how much it frees, if the title says so.
+    private var texts: [String] {
+        plan.consequences.count > 1 && title != plan.question ? Array(plan.consequences.dropFirst()) : plan.consequences
+    }
+
+    private var title: String {
+        guard plan.kind == .files, let bytes = plan.bytes, bytes > 0 else { return plan.question }
+        return "Clean up and free about \(bytes.asSize)?"
+    }
+
+    private let changedText = "This is more than what you said yes to, so nothing was removed. This is the new list."
 }
 
 /// Everything that was removed, and what was to go but is still here.
@@ -55,13 +84,14 @@ struct CleanupResultSheet: View {
     let close: () -> Void
 
     var body: some View {
-        ConfirmationSheet(title: result.removed.isEmpty ? "Nothing was removed" : "What was removed", action: .close, cancel: close) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(result.report.message).fixedSize(horizontal: false, vertical: true)
-                PartList(sections: [("Removed", result.removed), ("Still here", result.left)].compactMap { title, leftovers in
-                    leftovers.isEmpty ? nil : .init(title: "\(title) (\(leftovers.count.formatted()))", leftovers: leftovers)
-                })
-            }
+        ConfirmationSheet(
+            mark: result.removed.isEmpty ? SheetMark(symbol: "exclamationmark.octagon", .bad) : SheetMark(symbol: "checkmark"),
+            title: result.removed.isEmpty ? "Nothing was removed" : "What was removed",
+            subtitle: Text(result.report.message), action: .close(), cancel: close
+        ) {
+            PartList(sections: [("Removed", result.removed), ("Still here", result.left)].compactMap { title, leftovers in
+                leftovers.isEmpty ? nil : .init(title: title, leftovers: leftovers)
+            })
         }
     }
 }

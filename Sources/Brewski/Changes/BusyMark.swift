@@ -14,7 +14,7 @@ struct BusyMark: View {
             }
             Text(activity.title)
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Look.secondText)
         .lineLimit(1)
         .fixedSize()
         .accessibilityElement(children: .ignore)

@@ -115,14 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func confirmStopping() -> Bool {
         let alert = NSAlert()
-        alert.messageText = "Quit while Brewski is still working?"
-        let running = queue.current.map { "“\($0.title)” isn't finished yet. Quitting stops it." }
-        let waiting = switch queue.waiting.count {
-        case 0: String?.none
-        case 1: "1 more is waiting and won't start."
-        case let count: "\(count) more are waiting and won't start."
-        }
-        alert.informativeText = [running, waiting].compactMap(\.self).joined(separator: " ")
+        (alert.messageText, alert.informativeText) = queue.quitQuestion
         alert.addButton(withTitle: "Keep Working")
         alert.addButton(withTitle: "Stop and Quit").hasDestructiveAction = true
         return alert.runModal() == .alertSecondButtonReturn
