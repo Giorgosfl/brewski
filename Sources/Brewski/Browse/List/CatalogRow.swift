@@ -309,7 +309,9 @@ struct CatalogRow: View {
     private var version: String? {
         switch purpose {
         case .browse: item.friendlyVersion
-        case .installed, .updates:
+        // Without what was just updated: with an arrow it would look as if that is still waiting.
+        case .installed: changes.updates.item(item.id)?.versionText ?? installed?.friendlyVersion
+        case .updates:
             changes.updates.item(item.id)?.versionText ?? changes.updater.result(of: item.id)?.versionText
                 ?? installed?.friendlyVersion
         case .securityProblems: installed?.friendlyVersion
