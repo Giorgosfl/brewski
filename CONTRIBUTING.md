@@ -203,13 +203,15 @@ These parts are meant for every kind of change. The logic is in `Sources/Brewski
 | `DryRun` | Reads what `install` and `upgrade` print with `--dry-run`. `nil` if there is anything in it that it doesn't know. `uninstall` prints something else, which `UninstallDryRun` reads. |
 | `ChangePart` | One thing a change affects besides the item itself, looked up in the catalog and in what is installed. |
 | `[String].asList` | "a, b, and c". With more than four, three names and "5 more". |
-| `BrewProblem` | The failures Brewski has words for. To add one: a case, a line in `rules`, its `explanation` and a test. It tries every line of the output, so only ask it when something went wrong. |
+| `BrewProblem` | The failures Brewski has words for, each with a next step. See [When something goes wrong](#when-something-goes-wrong). |
 | `JobReport` | What became of a job, in plain words. Give `queue.add` a `report` closure and the activity area shows it. |
-| `ConfirmationSheet` | The question before anything changes. `.confirmRemoval` is for what can't be undone: Return doesn't confirm it. `.close` is for a sheet that asks nothing. `HomebrewWords` shows output. |
+| `ConfirmationSheet` | The question before anything changes. `.confirmRemoval` is for what can't be undone: Return doesn't confirm it. `.close` is for a sheet that asks nothing. |
+| `WordsOnDemand`, `HomebrewWords` | What Homebrew said, with a Copy button. The first one shows it after a click. |
+| `Trouble` | A problem with something that isn't a job: what to say, and everything Homebrew said. `TroubleNote` shows it below a list, `TroubleView` in the place of one. |
 | `PartList` | The list in such a question, in one or more groups. Takes `ChangePart`s, or any `Row`. Only the rows on screen are made. |
 | `RowTable` | The same groups and rows, filling a whole area instead of a sheet. For lists of things that aren't in the catalog. Those that are use `CatalogTable`. |
 | `BusyMark` | Waiting, Working and so on, instead of a button. |
-| `Remedy` | What Brewski can do about a problem: open a page in System Settings, or look at a source. `RemedyButton` shows it, next to Try Again. |
+| `Remedy` | What Brewski can do about a problem: open a page in System Settings, look at a source, go to Cleanup, check for updates, or ask whether to uninstall what is in the way. `RemedyButton` shows it, next to Try Again. It never does something that can't be undone without the usual question. |
 | `SlowNote` | Goes next to every spinner that waits for Homebrew. After 30 seconds it says that this takes long. |
 
 ### Installing
@@ -353,6 +355,32 @@ macOS asks for App Management, and sometimes Full Disk Access. What `brew` does 
 
 Some things can wait without a word: a download that stalls, another Homebrew that is approving something, or a question that macOS shows behind the window. A job without output for 3 minutes has `quietTime`, and the activity area says so. Time spent on the password doesn't count, nor time asleep. It isn't called a problem, because a big build is silent too, and **nothing is ever cancelled by itself**. Reading what is installed has the same after 1 minute (`InstalledStore.isTakingLong`), and questions have `SlowNote`.
 
+## When something goes wrong
+
+Everything that can fail says the same about the same problem: what is wrong, what someone can do, and where possible a button for that. What Homebrew said is one click away and can be copied. This holds for jobs, for the questions before them, and for reading what is installed, looking for updates, the security check, the clean-up preview and the catalog.
+
+What to say is in `BrewskiCore`, how it looks is in the app. A view gets a `JobReport` (`message`, `advice`, `remedy`) and a `BrewOutput`, and knows nothing about problems.
+
+| | |
+| --- | --- |
+| `BrewResult.cause`, `BrewResult.problem` | For a job that didn't work. Both are `nil` if it did, whatever it printed. |
+| `Trouble(reading)` | For a command that only reads. |
+| `Trouble(loadingCatalog:)` | For the catalog, which doesn't come from Homebrew. |
+| `BrewProblem(ahead:)` | For a dry run that went well, but mentions what will be in the way. |
+| `CopyableWords` | The text behind Copy: the command, the versions and the whole output. |
+| `Privacy` | Takes the home folder, the user name, passwords in addresses and tokens out of it. |
+
+To add a problem: a case with its words in `BrewProblem.swift`, a rule in `BrewProblem+Rules.swift`, and a line in `MoreProblemsTests` with **the words from Homebrew's source**, not made-up ones. A test fails if a case has no such line, or if its words aren't plain. Then:
+
+- **The order of the rules counts.** The cause comes before what it led to: a full disk before a failed download.
+- `Statements` knows who said a line: Homebrew's error, a warning, `curl`, or the log of a build. A warning only counts if there is no error, and something that was tried again doesn't count at all. A build log can say anything, so only a full disk is believed there.
+- If it isn't recognised, Homebrew's own error is shown. Never guess, and never leave the output out.
+- `advice` isn't optional. If there is nothing someone can do, say who can.
+
+What is copied may end up on a website. If Homebrew turns out to print another kind of secret, add it to `Privacy.secrets` with a test, and check in `whatStays` that names like `python@3.13` survive.
+
+`scripts/fake-brew` can fail in all these ways, for example with `disk-full` in `case-<name>`. Its top has the list. Debug builds copy to a clipboard of their own with `BREWSKI_PASTEBOARD=some-name`.
+
 ## Asking for the admin password
 
 Some apps can only be installed, updated or uninstalled with `sudo`. Homebrew calls that itself, for single steps, and passes `-A` when `SUDO_ASKPASS` is set. `sudo` then runs that program and reads the password from its output. Ours is `BrewskiAsk`. It asks the app over a private connection, and the app shows the box.
@@ -361,7 +389,7 @@ A new kind of change gets all of this by using the queue. What it has to do itse
 
 - Say so in the question if it is known beforehand: `PasswordNeed.text(for:account:)`. `.certain` if Homebrew always asks, `.probable` if it depends on what it finds, and nothing if nobody knows. `AppDescription` finds it for installing and updating, `UninstallPlan` for uninstalling.
 - With `.certain` and a standard account, don't start: `PasswordNeed.refusal(for:)`.
-- Use `BrewResult.stoppedText` in the report of a job that was cancelled, and `BrewProblem(in:account:)` when it failed.
+- Use `BrewResult.stoppedText` in the report of a job that was cancelled, and `BrewResult.cause` when it failed.
 
 | | |
 | --- | --- |
