@@ -48,18 +48,13 @@ public enum InstallAnswer: Sendable {
     /// - Parameter lookUp: Finds items in the catalog.
     init(_ reading: BrewReading, for item: CatalogItem, lookUp: (CatalogItem.ID) -> CatalogItem?) {
         let answer = reading.lines
-        let words = BrewOutput(lines: (reading.messages.lines + answer).trimmed)
+        let words = reading.words
 
         switch reading.outcome {
         case .succeeded:
             break
-        case .couldNotStart(let message):
-            self = .failed(JobReport("Homebrew couldn't be started: \(message)."), words)
-            return
-        case .failed, .cancelled:
-            let report = BrewProblem(in: words).map(JobReport.init)
-                ?? JobReport(words.quote)
-            self = .failed(report, words)
+        case .failed, .couldNotStart, .cancelled:
+            self = .failed(Trouble(reading).report, words)
             return
         }
 
@@ -70,7 +65,7 @@ public enum InstallAnswer: Sendable {
         if dryRun.isEmpty {
             self = .nothingToInstall(words)
         } else if let plan = InstallPlan(dryRun, for: item, lookUp: lookUp) {
-            let problem = BrewProblem(in: words)
+            let problem = BrewProblem(ahead: words)
             let warnings = BrewOutput(lines: problem == nil ? reading.messages.lines.trimmed : [])
             self = .plan(plan, remarks: Remarks(problem: problem, warnings: warnings))
         } else {

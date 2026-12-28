@@ -56,20 +56,13 @@ public enum UninstallAnswer: Sendable {
     ///   - installed: To find names from Homebrew's answer in.
     init(_ reading: BrewReading, for item: InstalledItem, record: AppRecord?, installed: InstalledContents?) {
         let answer = reading.lines
-        let words = BrewOutput(lines: (reading.messages.lines + answer).trimmed)
+        let words = reading.words
 
-        if case .couldNotStart(let message) = reading.outcome {
-            self = .failed(JobReport("Homebrew couldn't be started: \(message)."), words)
-            return
-        }
         guard reading.outcome == .succeeded else {
-            switch BrewProblem(in: words) {
-            case .neededBy(let names)?:
+            if case .failed = reading.outcome, case .neededBy(let names)? = BrewProblem(in: words) {
                 self = .needed(by: names.map { ChangePart(needing: $0, in: installed) }, words)
-            case let problem?:
-                self = .failed(JobReport(problem), words)
-            case nil:
-                self = .failed(JobReport(words.quote), words)
+            } else {
+                self = .failed(Trouble(reading).report, words)
             }
             return
         }

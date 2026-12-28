@@ -14,6 +14,13 @@ public struct BrewCommand: Hashable, Sendable {
         self.environment = environment
     }
 
+    /// As someone would type it.
+    public var text: String {
+        (["brew"] + arguments).map { argument in
+            argument.contains(/^[A-Za-z0-9@%+=:,.\/_-]+$/) ? argument : "'\(argument.replacing("'", with: "'\\''"))'"
+        }.joined(separator: " ")
+    }
+
     /// Everything `brew` gets to see.
     /// - Parameter passwordProgram: What `sudo` runs to get the password. `nil` means that it can't.
     func fullEnvironment(

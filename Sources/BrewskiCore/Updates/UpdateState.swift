@@ -13,13 +13,17 @@ public enum UpdateState: Hashable, Sendable {
 }
 
 /// What became of one update, for as long as its row stays in the list.
-public struct UpdateResult: Identifiable, Hashable, Sendable {
+public struct UpdateResult: Identifiable, Sendable {
     public let item: CatalogItem
     public let oldVersion: String?
     /// Looked up afterwards. `nil` if it is gone, or that isn't known.
     public let versionNow: String?
     public let isUpdated: Bool
     public let report: JobReport
+    /// Everything Homebrew said, for when it didn't work.
+    public let words: BrewOutput
+
+    public var trouble: Trouble { Trouble(report, words) }
 
     public var id: CatalogItem.ID { item.id }
 

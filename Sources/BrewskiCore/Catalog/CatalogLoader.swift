@@ -24,12 +24,17 @@ public struct CatalogLoader: Sendable {
                     continuation.yield(contents)
                 }
 
-                await withTaskGroup(of: (CatalogItem.Kind, CatalogSnapshot?).self) { group in
+                await withTaskGroup(of: (CatalogItem.Kind, Result<CatalogSnapshot, any Error>).self) { group in
                     for kind in CatalogItem.Kind.allCases {
-                        group.addTask { (kind, try? await provider.latestCatalog(of: kind)) }
+                        group.addTask {
+                            do { return (kind, .success(try await provider.latestCatalog(of: kind))) } catch { return (kind, .failure(error)) }
+                        }
                     }
                     for await (kind, latest) in group {
-                        if let latest { contents.addLatest(latest) } else { contents.markFailed(kind) }
+                        switch latest {
+                        case .success(let latest): contents.addLatest(latest)
+                        case .failure(let error): contents.markFailed(kind, Trouble(loadingCatalog: error))
+                        }
                         continuation.yield(contents)
                     }
                 }

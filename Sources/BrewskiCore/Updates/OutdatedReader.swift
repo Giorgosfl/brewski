@@ -4,15 +4,15 @@ import Foundation
 struct OutdatedReader: Sendable {
     let runner: BrewRunner
 
-    @concurrent func read(includingSelfUpdating: Bool) async throws(UpdatesProblem) -> [OutdatedEntry] {
+    @concurrent func read(includingSelfUpdating: Bool) async throws(Trouble) -> [OutdatedEntry] {
         let reading = await runner.read(.outdated(includingSelfUpdating: includingSelfUpdating))
-        guard reading.outcome == .succeeded, !reading.isCutShort else { throw UpdatesProblem(reading) }
+        guard reading.outcome == .succeeded, !reading.isCutShort else { throw Trouble(reading) }
         do {
             return try Self.entries(from: reading.data)
         } catch {
-            throw UpdatesProblem(
-                report: JobReport("Homebrew's answer about updates makes no sense to Brewski."),
-                words: BrewOutput(lines: reading.messages.lines + reading.lines))
+            throw Trouble(
+                JobReport("Homebrew's answer about updates makes no sense to Brewski.", advice: Trouble.askAgain),
+                reading.words)
         }
     }
 
@@ -39,32 +39,5 @@ struct OutdatedReader: Sendable {
             return OutdatedEntry(
                 kind: kind, name: name, installedVersions: installed_versions, newVersion: current_version, isHeld: pinned)
         }
-    }
-}
-
-/// Why looking for updates didn't work.
-public struct UpdatesProblem: Error, Sendable {
-    public let report: JobReport
-    /// Everything Homebrew said about it.
-    public let words: BrewOutput
-
-    init(report: JobReport, words: BrewOutput) {
-        self.report = report
-        self.words = words
-    }
-
-    init(_ outcome: BrewOutcome, _ words: BrewOutput) {
-        self.words = words
-        if case .couldNotStart(let message) = outcome {
-            report = JobReport("Homebrew couldn't be started: \(message).")
-        } else if let problem = BrewProblem(in: words) {
-            report = JobReport(problem)
-        } else {
-            report = JobReport(words.quote)
-        }
-    }
-
-    fileprivate init(_ reading: BrewReading) {
-        self.init(reading.outcome, reading.messages)
     }
 }

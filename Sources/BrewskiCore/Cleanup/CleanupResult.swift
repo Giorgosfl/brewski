@@ -21,6 +21,16 @@ public struct CleanupResult: Sendable {
     /// What was confirmed and is still here.
     public let left: [Leftover]
     public let report: JobReport
+    /// Everything Homebrew said while it was at it.
+    public internal(set) var words = BrewOutput()
+
+    /// `nil` if all of it went well, or someone stopped it.
+    public var trouble: Trouble? {
+        switch outcome {
+        case .failed, .partly, .unknown: Trouble(report, words)
+        case .done, .stopped, .changed: nil
+        }
+    }
 }
 
 /// What a real clean-up says while it is at it.
@@ -134,14 +144,14 @@ extension CleanupResult {
                     bytes > 0 ? "That freed about \(bytes.asSize)." : nil,
                     older.isEmpty ? nil : "An older version of \(older.asList) is still here.",
                 ] as [String?]).compactMap(\.self).joined(separator: " "),
-                advice: left.isEmpty || result.outcome == .succeeded ? nil : BrewProblem(in: result.output)?.advice))
+                advice: report.advice, remedy: report.remedy))
     }
 
     /// For when it was left alone at the last moment.
     init(_ kind: CleanupKind, notStarted reason: CleanupStop) {
         self.init(
             kind: kind, outcome: reason.outcome, removed: [], left: [],
-            report: JobReport(reason.message, advice: reason.advice))
+            report: JobReport(reason.message, advice: reason.advice, remedy: reason.remedy))
     }
 }
 
@@ -190,6 +200,8 @@ enum CleanupStop: Hashable {
         case .failed(let report): report.advice
         }
     }
+
+    fileprivate var remedy: Remedy? { if case .failed(let report) = self { report.remedy } else { nil } }
 }
 
 extension JobReport {
@@ -207,8 +219,7 @@ extension JobReport {
         let areGone = "\(removed.count.formatted()) of \(kind.count(count)) \(removed.count == 1 ? "is" : "are") gone, "
             + "\(left.formatted()) \(left == 1 ? "is" : "are") still here."
         let freed = bytes.flatMap { $0 > 0 && !removed.isEmpty ? "That freed about \($0.asSize)." : nil }
-        // Looking for one in thousands of lines takes seconds.
-        let problem = result.outcome == .succeeded ? nil : BrewProblem(in: result.output)
+        let cause = result.cause
         let all = "Removed \(removed.inWords)."
 
         var sentences: [String?]
@@ -216,7 +227,7 @@ extension JobReport {
         case .succeeded:
             sentences = left == 0 ? [all, freed] : ["Homebrew says it is done, but not everything went.", areGone, freed]
         case .failed:
-            let reason = problem?.explanation ?? result.output.quote
+            let reason = cause?.message
             sentences = if left == 0 {
                 [all, freed, "But not everything went well.", reason]
             } else if removed.isEmpty {
@@ -232,8 +243,8 @@ extension JobReport {
             } else {
                 ["It was stopped halfway.", areGone]
             }
-        case .couldNotStart(let message):
-            sentences = ["Homebrew couldn't be started: \(message).", "Nothing was removed."]
+        case .couldNotStart:
+            sentences = [cause?.message, "Nothing was removed."]
         }
         if !incomplete.isEmpty {
             // Then "nothing" would be saying too much.
@@ -244,13 +255,15 @@ extension JobReport {
             sentences.append("Homebrew also removed something that wasn't in the list: \(unexpected.asList).")
         }
         // Without access, trying again ends the same way.
-        let again = left > 0 && result.outcome != .succeeded && problem != .notAllowed
+        let again = left > 0 && result.outcome != .succeeded && result.problem != .notAllowed
             && !(removed.isEmpty && incomplete.isEmpty)
             ? "Clean up again to remove the rest." : nil
-        let advice = [problem?.advice, again].compactMap(\.self)
+        let advice = [left > 0 ? cause?.advice : nil, again].compactMap(\.self)
         self.init(
             sentences.compactMap(\.self).joined(separator: " "),
-            advice: advice.isEmpty ? nil : advice.joined(separator: " "))
+            advice: advice.isEmpty ? nil : advice.joined(separator: " "),
+            // Cleaning up is no way out of cleaning up not working.
+            remedy: left > 0 && cause?.remedy != .cleanUp ? cause?.remedy : nil)
     }
 }
 

@@ -22,9 +22,9 @@ public final class UpdateStore {
     public private(set) var lastChecked: Date?
     public private(set) var isChecking = false
     /// Set while the last check failed, so the list is older than it should be.
-    public private(set) var checkProblem: UpdatesProblem?
+    public private(set) var checkProblem: Trouble?
     /// Set while the last read failed. The last good answer is still in `items`.
-    public private(set) var readProblem: UpdatesProblem?
+    public private(set) var readProblem: Trouble?
 
     /// `nil` until it has been read once.
     private var entries: [CatalogItem.ID: OutdatedEntry]?
@@ -118,7 +118,7 @@ public final class UpdateStore {
         let number = readCount
         isReading = true
         let option = includesSelfUpdating
-        let answer: Result<[OutdatedEntry], UpdatesProblem>
+        let answer: Result<[OutdatedEntry], Trouble>
         do {
             answer = .success(try await OutdatedReader(runner: runner).read(includingSelfUpdating: option))
         } catch {
@@ -163,7 +163,7 @@ public final class UpdateStore {
             case .cancelled:
                 break
             case .failed, .couldNotStart:
-                checkProblem = UpdatesProblem(result.outcome, result.output)
+                checkProblem = Trouble(result.outcome, result.output.after(job.command))
             }
             isChecking = false
         }

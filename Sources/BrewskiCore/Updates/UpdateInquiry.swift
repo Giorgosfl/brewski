@@ -30,14 +30,29 @@ struct UpdateInquiry {
     private struct Notes {
         var words: [String] = []
         var warnings: [String] = []
+        var commands: [String] = []
+
+        var output: BrewOutput { BrewOutput(lines: words.trimmed, commands: commands) }
+
+        mutating func add(_ words: BrewOutput) {
+            self.words += words.lines
+            commands += words.commands
+        }
 
         mutating func add(_ reading: BrewReading) {
-            words += (reading.messages.lines + reading.lines).trimmed
+            add(reading.words)
             warnings += reading.messages.lines.trimmed.filter { !warnings.contains($0) }
         }
 
+        /// All of it, with something that isn't worth keeping otherwise.
+        func and(_ words: BrewOutput) -> BrewOutput {
+            BrewOutput(lines: (self.words + words.lines).trimmed, commands: commands + words.commands)
+        }
+
         static func + (one: Notes, other: Notes) -> Notes {
-            Notes(words: one.words + other.words, warnings: one.warnings + other.warnings.filter { !one.warnings.contains($0) })
+            Notes(
+                words: one.words + other.words, warnings: one.warnings + other.warnings.filter { !one.warnings.contains($0) },
+                commands: one.commands + other.commands)
         }
     }
 
@@ -70,11 +85,11 @@ struct UpdateInquiry {
                         plan.add(part)
                         notes = notes + said
                     case .unclear(let words):
-                        notes.words += words.lines
+                        notes.add(words)
                         plan.unavailable.append(.init(
                             item: item.item, report: JobReport("Brewski couldn't make out what would change.")))
                     case .failed(let report, let words):
-                        notes.words += words.lines
+                        notes.add(words)
                         plan.unavailable.append(.init(item: item.item, report: report))
                     }
                 }
@@ -82,13 +97,15 @@ struct UpdateInquiry {
             }
             done += some.count
         }
-        let words = BrewOutput(lines: notes.words.trimmed)
+        let words = notes.output
         if plan.updates.isEmpty {
             guard let first = plan.unavailable.first else { return .nothingToUpdate(words) }
             return .failed(
                 plan.unavailable.count == 1
                     ? first.report
-                    : JobReport("None of them can be updated now. \(first.item.displayName): \(first.report.message)"),
+                    : JobReport(
+                        "None of them can be updated now. \(first.item.displayName): \(first.report.message)",
+                        advice: first.report.advice, remedy: first.report.remedy),
                 words)
         }
         if items.count > 1 { plan.downloadSize = nil }
@@ -121,7 +138,7 @@ struct UpdateInquiry {
                     words)
             }
             guard !reading.isCutShort, let dryRun = DryRun(reading.lines, about: .commandLineTool) else {
-                return .unclear(BrewOutput(lines: notes.words))
+                return .unclear(notes.output)
             }
             let more = dryRun.parts(.upgrade, .dependents).map(\.name).filter { !(asked + followers).contains($0) }
             guard more.isEmpty else {
@@ -130,7 +147,7 @@ struct UpdateInquiry {
             }
             return finding(from: dryRun, asked: asked, followers: followers, notes)
         }
-        return .unclear(BrewOutput(lines: notes.words))
+        return .unclear(notes.output)
     }
 
     private func finding(from dryRun: DryRun, asked: [String], followers: [String], _ notes: Notes) -> Finding {
@@ -138,16 +155,18 @@ struct UpdateInquiry {
         guard requested.allSatisfy({ (asked + followers).contains($0.name) }),
               Set(requested.map(\.name)).count == requested.count,
               dryRun.parts(.install, .requested).isEmpty, dryRun.parts(.install, .dependents).isEmpty
-        else { return .unclear(BrewOutput(lines: notes.words)) }
+        else { return .unclear(notes.output) }
 
         // The dry run mentions this one, but only the real thing refuses it.
         let gone = dryRun.discontinued.filter(\.isDisabled).map(\.name)
         if asked.count == 1, gone.contains(asked[0]) {
             return .failed(
-                JobReport("Homebrew no longer offers it, so there are no newer versions to get."), BrewOutput(lines: notes.words))
+                JobReport(
+                    "Homebrew no longer offers it, so there are no newer versions to get.",
+                    advice: BrewProblem.noLongerOffered.advice), notes.output)
         }
         // Several: have each asked about by itself.
-        if asked.contains(where: gone.contains) { return .unclear(BrewOutput(lines: notes.words)) }
+        if asked.contains(where: gone.contains) { return .unclear(notes.output) }
 
         var plan = UpdatePlan()
         plan.updates = requested.filter { asked.contains($0.name) }.map { part($0, .commandLineTool) }
@@ -174,10 +193,10 @@ struct UpdateInquiry {
         if let failure = failure(in: reading, notes) { return failure }
         guard !reading.isCutShort, let dryRun = DryRun(reading.lines, about: .app),
               dryRun.sections.allSatisfy({ $0.verb == .upgrade && $0.subject == .requested })
-        else { return .unclear(BrewOutput(lines: notes.words)) }
+        else { return .unclear(notes.output) }
         let requested = dryRun.parts(.upgrade, .requested)
         guard requested.allSatisfy({ asked.contains($0.name) }), Set(requested.map(\.name)).count == requested.count
-        else { return .unclear(BrewOutput(lines: notes.words)) }
+        else { return .unclear(notes.output) }
 
         var plan = UpdatePlan()
         plan.updates = requested.map { part($0, .app) }
@@ -188,11 +207,11 @@ struct UpdateInquiry {
         let info = await runner.read(.info(ofApps: requested.map(\.name)))
         guard info.outcome == .succeeded, !info.isCutShort, let installed,
               let described = try? AppDescription.all(in: info.data), described.count == requested.count
-        else { return .unclear(BrewOutput(lines: notes.words + info.messages.lines)) }
+        else { return .unclear(notes.and(info.messages)) }
 
         // Each is looked at by itself then, so the others can go on.
         if described.contains(where: \.needsPassword), let refusal = PasswordNeed.certain.refusal(for: account) {
-            return .failed(refusal, BrewOutput(lines: notes.words))
+            return .failed(refusal, notes.output)
         }
 
         for kind in CatalogItem.Kind.allCases {
@@ -204,11 +223,11 @@ struct UpdateInquiry {
             notes.add(reading)
             if let failure = failure(in: reading, notes) { return failure }
             guard !reading.isCutShort, let dryRun = DryRun(reading.lines, about: kind) else {
-                return .unclear(BrewOutput(lines: notes.words))
+                return .unclear(notes.output)
             }
             let extras = dryRun.parts(.install, .requested) + dryRun.parts(.install, .dependencies)
             guard missing.allSatisfy({ name in extras.contains { $0.name == name } }) else {
-                return .unclear(BrewOutput(lines: notes.words))
+                return .unclear(notes.output)
             }
             // For what an app needs, Homebrew gives names and not what they are.
             plan.extras += extras.map { extra in
@@ -241,10 +260,8 @@ struct UpdateInquiry {
     /// `nil` if it went well.
     private func failure(in reading: BrewReading, _ notes: Notes) -> Finding? {
         guard reading.outcome != .succeeded else { return nil }
-        let words = BrewOutput(lines: notes.words)
         // Only this answer counts, not what was said before it.
-        let own = BrewOutput(lines: (reading.messages.lines + reading.lines).trimmed)
-        return .failed(UpdatesProblem(reading.outcome, own).report, words)
+        return .failed(Trouble(reading).report, notes.output)
     }
 
     private func part(_ part: DryRun.Part, _ kind: CatalogItem.Kind?) -> ChangePart {

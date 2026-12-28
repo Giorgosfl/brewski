@@ -66,12 +66,10 @@ public enum CleanupAnswer: Sendable {
     /// Reads one of the previews.
     fileprivate init(_ reading: BrewReading, plan: ([String]) async -> CleanupPlan?) async {
         let answer = reading.lines
-        let words = BrewOutput(lines: (reading.messages.lines + answer).trimmed)
+        let words = reading.words
         switch reading.outcome {
-        case .couldNotStart(let message):
-            self = .failed(JobReport("Homebrew couldn't be started: \(message)."), words)
-        case .failed, .cancelled:
-            self = .failed(BrewProblem(in: words).map(JobReport.init) ?? JobReport(words.quote), words)
+        case .failed, .couldNotStart, .cancelled:
+            self = .failed(Trouble(reading).report, words)
         case .succeeded:
             if !reading.isCutShort, let plan = await plan(answer) {
                 self = .plan(plan, words: words, warnings: BrewOutput(lines: reading.messages.lines.trimmed))

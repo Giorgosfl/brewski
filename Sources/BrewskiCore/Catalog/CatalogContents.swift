@@ -12,7 +12,7 @@ public struct CatalogContents: Sendable {
 
     private var positions: [CatalogItem.ID: Int] = [:]
     private var snapshots: [CatalogItem.Kind: CatalogSnapshot] = [:]
-    private var failedKinds: Set<CatalogItem.Kind> = []
+    private var failures: [CatalogItem.Kind: Trouble] = [:]
 
     public init() {}
 
@@ -22,13 +22,19 @@ public struct CatalogContents: Sendable {
 
     /// What couldn't be loaded and has no saved copy to show instead.
     public var missingKinds: [CatalogItem.Kind] {
-        CatalogItem.Kind.allCases.filter { failedKinds.contains($0) && snapshots[$0] == nil }
+        CatalogItem.Kind.allCases.filter { failures[$0] != nil && snapshots[$0] == nil }
     }
 
     /// Set when a saved copy is shown because the newest catalog couldn't be loaded:
     /// when that copy was last known to be right.
     public var outOfDateSince: Date? {
-        failedKinds.compactMap { snapshots[$0]?.checkedAt }.min()
+        failures.keys.compactMap { snapshots[$0]?.checkedAt }.min()
+    }
+
+    /// Why the newest catalog couldn't be loaded, if so. Both kinds come from the same website, so one
+    /// reason is enough.
+    public var trouble: Trouble? {
+        CatalogItem.Kind.allCases.compactMap { failures[$0] }.first
     }
 
     func has(_ kind: CatalogItem.Kind) -> Bool {
@@ -40,12 +46,12 @@ public struct CatalogContents: Sendable {
     }
 
     mutating func addLatest(_ latest: CatalogSnapshot) {
-        failedKinds.remove(latest.kind)
+        failures[latest.kind] = nil
         show([latest])
     }
 
-    mutating func markFailed(_ kind: CatalogItem.Kind) {
-        failedKinds.insert(kind)
+    mutating func markFailed(_ kind: CatalogItem.Kind, _ trouble: Trouble) {
+        failures[kind] = trouble
     }
 
     private mutating func show(_ new: [CatalogSnapshot]) {
