@@ -178,14 +178,14 @@ import Testing
     }
 
     @Test func quittingDoesNotWaitForIt() async throws {
-        let trial = try PasswordTrial(["sudo-step": "20"])
+        let trial = try PasswordTrial(["sudo-step": "4"])
         trial.answers = [trial.password]
         let job = trial.add("administrator", "password-slow")
         try await eventually { try trial.log == ["right"] }
         let start = ContinuousClock.now
         await trial.queue.close()
         #expect(job.outcome == .cancelled)
-        #expect(start.duration(to: .now) < .seconds(10))
+        #expect(start.duration(to: .now) < .seconds(3))
     }
 
     // MARK: Who gets asked
