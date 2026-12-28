@@ -16,7 +16,7 @@ struct RootView: View {
                 Label(section.title, systemImage: section.symbol)
                     .badge(section == .updates ? changes.updates.count : 0)
             }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 280)
+            .navigationSplitViewColumnWidth(min: 180, ideal: 210, max: 220)
             .safeAreaInset(edge: .bottom) {
                 HomebrewStatusView(homebrew: homebrew)
             }
@@ -30,7 +30,9 @@ struct RootView: View {
             .navigationTitle((navigation.section ?? .browse).title)
         }
         .environment(\.openPage, OpenPage(catalog: catalog, search: search, navigation: navigation))
-        .frame(minWidth: 860, minHeight: 480)
+        // With less than 660 beside the sidebar at its widest, macOS 26 and later take the switch in
+        // Browse away while someone searches.
+        .frame(minWidth: 880, minHeight: 480)
         .installQuestion(changes.installer, lookAlikes: catalog.lookAlikes)
         .uninstallQuestion(changes.uninstaller, lookAlikes: lookAlikes)
         .updateQuestion(changes.updater, changes.updates, lookAlikes: lookAlikes)
