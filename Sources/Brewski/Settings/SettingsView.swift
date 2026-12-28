@@ -8,7 +8,7 @@ struct SettingsView: View {
     let changes: Changes
     let notices: UpdateNotices
 
-    @ViewState private var height: CGFloat = 0
+    @ViewState private var height: CGFloat = 760
 
     var body: some View {
         ScrollView {
