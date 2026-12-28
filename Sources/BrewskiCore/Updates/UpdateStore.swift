@@ -88,6 +88,9 @@ public final class UpdateStore {
     /// Whether `items` is an answer to another question than the one `includesSelfUpdating` asks now.
     public var isCatchingUp: Bool { entries != nil && entriesIncludeSelfUpdating != includesSelfUpdating && isReading }
 
+    /// Whether `nil` from `item(_:)` means that there is no newer version, going by the list Homebrew has.
+    var areKnown: Bool { entries != nil && readProblem == nil }
+
     /// Whether `items` can be gone by to update all of them.
     var isSettled: Bool { entries != nil && entriesIncludeSelfUpdating == includesSelfUpdating && !isChecking }
 
