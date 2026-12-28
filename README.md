@@ -1,28 +1,46 @@
 # 🍺 Brewski
 
-A friendly Mac app for [Homebrew](https://brew.sh). Browse, install, update and remove apps without opening a terminal.
+A friendly Mac app for [Homebrew](https://brew.sh), which installs software on a Mac from the command line. Browse, install, update and remove apps and command-line tools without opening Terminal.
 
-> **Status:** early. The window opens and finds Homebrew; Browse shows a few examples. Progress is tracked in the [issues](https://github.com/Giorgosfl/brewski/issues).
+> **Status:** version 0.9, not released yet. Everything below is built and tested, mostly with a pretend Homebrew and on one Mac with macOS 27. The app isn't signed or checked by Apple yet, so there is no download: for now you build it yourself.
 
-## The plan
+Brewski is an independent project. It isn't made by Homebrew, and Homebrew has nothing to do with it.
 
-1. **Browse:** list and search everything available on Homebrew
-2. **Manage:** install, see what's installed, uninstall and update
-3. **Health:** show vulnerable and deprecated packages, and clean up leftovers
-4. **No terminal needed:** admin password, prompts and clear errors
-5. **Ship it:** settings, icon and a packaged app
+## What it does
 
-Each step is confirmed working before the next one starts.
+- **Browse:** search everything Homebrew offers, or look through it by what it does, with what is popular
+- **Install, update and uninstall:** you always see first what would change, and nothing happens until you say yes
+- **Installed:** what is on this Mac, and which extras came along with it
+- **Updates:** one at a time or all at once, or hold something at its version
+- **Health:** known security problems, what Homebrew is phasing out, what can be cleaned up, and Homebrew's check of itself
+- **No Terminal needed:** it asks for the admin password when a step needs one, and says in plain words what went wrong
+
+Everything is also in the menu bar, with a shortcut.
 
 ## What you need
 
-A Mac with Apple silicon (M1 or newer) and macOS 15 or later. Brewski doesn't run on Macs with an Intel processor.
+- A Mac with Apple silicon (M1 or newer). Brewski doesn't run on Macs with an Intel processor.
+- macOS 15 or later
+- [Homebrew](https://brew.sh) 7.0.13 or newer. Without it you can only browse, and Brewski says how to get it.
 
-[Homebrew](https://brew.sh) 7.0.13 or newer. Without it you can only browse, and Brewski says how to get it.
+## What goes over the internet
 
-## Build and run
+Brewski has no account, no ads and no statistics of its own.
 
-You also need Apple's Command Line Tools with Swift 6.2 or later. Full Xcode isn't needed.
+| When | What | Where |
+| --- | --- | --- |
+| It is open | Gets the list of apps and tools, and what is installed most. Says nothing about what is on your Mac | `formulae.brew.sh`, Homebrew's website |
+| It checks for updates. How often is up to you | Runs `brew update` | Homebrew's servers and GitHub |
+| You install or update something | Homebrew downloads it | Where Homebrew or the makers keep it |
+| You press the button for the security check, never by itself | Homebrew sends the web address of the source project and the version of your command-line tools, and nothing about your apps | [OSV.dev](https://osv.dev), run by Google. Sometimes also GitHub, to see whether there is a fix |
+
+Homebrew collects [statistics of its own](https://docs.brew.sh/Analytics) unless you turned that off. Brewski doesn't change that choice.
+
+Your admin password only goes to macOS. Brewski doesn't keep it.
+
+## Build it yourself
+
+You need Apple's Command Line Tools with Swift 6.2 or later. Full Xcode isn't needed.
 
 Build and open the app:
 
@@ -38,7 +56,7 @@ Make a finished app and a zip of it, without opening it:
 scripts/package.sh
 ```
 
-They go in `dist/release/`. The version number is in [VERSION](VERSION).
+They go in `dist/release/`. The version number is in [VERSION](VERSION). Without a certificate from Apple this app only opens on the Mac it was made on. [CONTRIBUTING.md](CONTRIBUTING.md#making-a-release) has the rest.
 
 Only build:
 
@@ -74,4 +92,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is laid out.
 - **Cask:** usually a Mac app with a window, such as Firefox
 - **Formula:** usually a command-line tool or library, such as `git`
 
-Brewski is an independent project and is not affiliated with Homebrew.
+## License
+
+Not chosen yet. Until there is one, the code may be read but not reused.

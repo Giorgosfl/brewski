@@ -30,11 +30,47 @@ Everything the window is made of is in `Sources/Brewski/Look/`. Use those parts,
 
 - **`RootView` puts the window together itself**: a section fills the whole window, and the sidebar and the capsules float over it. A section starts at `Look.Space.content` from the left and leaves `Look.Space.top` free at the top.
 - **The smallest window is 860 x 480.** Below `Look.narrow` a page has one column and a lower header.
-- **Light and dark** is `AppearanceChoice`, set in Settings. A new setting is a `SettingsGroup` in `SettingsView`.
+- **Light and dark** is `AppearanceChoice`, set in Settings. See [Settings](#settings) for a new one.
 - **Something drawn in every row of a long list** is made of shapes, not of a `Canvas`. Those took over 200 MB while scrolling.
 - `PaletteTests` checks that every text reads on what is behind it. A new colour belongs in there.
 
 To see the other versions in a debug build: `BREWSKI_NO_GLASS=1` is the plain one of macOS 15, and `BREWSKI_OFFLINE=1` acts as if there is no connection.
+
+## Settings
+
+All in `SettingsView`: a `SettingsGroup` with a `SettingLine` for each. The value lives where it is used, and Settings only shows it, so a setting that is also somewhere else is always the same one.
+
+| Setting | Where it lives | Remembered as |
+| --- | --- | --- |
+| Appearance | `AppearanceChoice` | `appearance` |
+| Check for updates | `UpdateStore.schedule` | `updateSchedule` |
+| Tell me when updates are ready | `UpdateNotices.isOn` | `notifiesAboutUpdates` |
+| Include all apps that update themselves | `UpdateStore.includesSelfUpdating` | `includesSelfUpdatingApps` |
+| Show extras | `@AppStorage`, here and in Installed | `showsExtras` |
+| Which Homebrew | `HomebrewModel` | `chosenHomebrew` |
+
+**The notification** is `UpdateNotices`, in `Sources/BrewskiCore/Updates/`. It is off until someone turns it on, and only then does macOS ask for permission. There is one after a check that found something new while Brewski wasn't in front. What was in the window before, or in an earlier notification, isn't new; the versions it knows are remembered. Brewski installs nothing in the background, and only looks while it is open.
+
+To try it without changing what macOS allows, start a debug build with `BREWSKI_NOTIFICATIONS=allow` or `refuse`. It then only writes down what it would show.
+
+## The menu bar
+
+Everything Brewski can do is in the menu bar. `NavigationCommands` has getting around, `ActionCommands` the rest. Each one opens the same question as its button.
+
+| | |
+| --- | --- |
+| ⌘1 to ⌘4 | Browse, Installed, Updates, Health |
+| ⌘F, ⌘[ | Find, Back |
+| ⌘R | Refresh what is on screen. In Updates that is checking for updates |
+| ⇧⌘R | Check for Updates |
+| ⇧⌘I, ⇧⌘U, ⌘⌫ | Install, update or uninstall what is open or selected |
+| ⌥⇧⌘U | Update All |
+| ⌘. | Cancel what is running |
+| ⌥⌘. | Stop All Updates |
+
+- **A view with a selected item says so with `.chosenItem(item)`.** Otherwise the menu bar doesn't know about it. `ItemDetailView` and `BrowseView` do it already. Only one view on screen should.
+- While a question is open everything in Actions is off, so nothing gets in between.
+- In a text box ⌘⌫ deletes text, as everywhere.
 
 ## Browse
 
@@ -173,7 +209,7 @@ BREWSKI_BREW_PATHS=/some/folder/brew BREWSKI_FAKE_BREW=/some/folder/brew scripts
 | What is outdated | `brew outdated --json=v2 [--greedy-auto-updates]`, with `HOMEBREW_NO_AUTO_UPDATE=1` |
 
 - What is outdated is read along with every read of `InstalledStore`. That needs no internet and is about the list Homebrew already has.
-- **Only `check()` gets a newer list.** Brewski does that by itself when it finds Homebrew, becomes active or shows Updates, but only if the last good check is more than 6 hours ago and the last attempt more than 30 minutes, and never while a question is open or something is in the queue.
+- **Only `check()` gets a newer list.** Brewski does that by itself when it finds Homebrew, becomes active or shows Updates, and otherwise looks every 10 minutes whether it is time, but only if the last good check is longer ago than `schedule` says (6 hours at first) and the last attempt more than 30 minutes, and never while a question is open or something is in the queue.
 - If a check fails, the old answer stays and `checkProblem` says why. If a read fails, that is `readProblem`.
 - `count` leaves out what is held, `items` doesn't. Versions are compared as Homebrew writes them: `26.15.1_2` to `26.15.1_3` is a real update.
 - **Apps that update themselves:** since version 7 Homebrew lists those by itself if it can see on disk that they are old. `includesSelfUpdating` adds the rest, which Homebrew can't tell about. It is off by default, remembered, and used for the list, the count, the dry run and the update alike.
@@ -514,3 +550,27 @@ echo password >/some/folder/case-zoom
 
 - **Plain words in the interface.** "Apps" for casks, "Command-line tools" for formulae. No Homebrew jargon.
 - **Leave Homebrew alone.** The [checkpoint](https://github.com/Giorgosfl/brewski/issues/5) is confirmed, so the app may install, remove and update, but only after someone confirmed it there. Tests and trials still never change the real Homebrew: they use `scripts/fake-brew`. With the real one, only commands that read and `--dry-run` are fine, with `HOMEBREW_NO_AUTO_UPDATE=1`.
+
+## Making a release
+
+Two scripts, and neither publishes anything by itself.
+
+| | |
+| --- | --- |
+| `scripts/package.sh` | The app and its zip in `dist/release/`. With a certificate it signs, has Apple check the app, and puts the proof in it before making the zip |
+| `scripts/release.sh` | Checks that this is a clean `main`, that the version is new and that the tests pass, runs `package.sh`, and prints the SHA-256 and what publishing would do. Only `--publish` really does it |
+
+Once, by hand, on the Mac that makes releases:
+
+1. Get a **Developer ID Application** certificate in a paid Apple Developer account and put it in the keychain. `security find-identity -v -p codesigning` shows its name.
+2. Save the login for Apple's check with `xcrun notarytool store-credentials <name>`. It asks for the password itself.
+
+Then, for every release, raise the number in `VERSION`, commit, and:
+
+```bash
+BREWSKI_SIGN_IDENTITY="Developer ID Application: …" BREWSKI_NOTARY_PROFILE="<name>" scripts/release.sh
+```
+
+- Those are only names. **Certificates, passwords and keys never go in the repo, in a script or on GitHub.**
+- **Never replace the zip of a release that is out.** Homebrew checks its SHA-256. Publish a new version instead.
+- The tests can run on GitHub too, for now only by hand: see `.github/workflows/tests.yml`.
