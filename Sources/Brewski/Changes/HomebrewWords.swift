@@ -45,6 +45,14 @@ struct CopyButton: View {
     let words: @MainActor () -> CopyableWords
 
     @Environment(\.troubleHelp) private var help
+    /// Debug builds can leave what someone has copied alone: `BREWSKI_PASTEBOARD=some-name`
+    private static var pasteboard: NSPasteboard {
+        #if DEBUG
+            if let name = ProcessInfo.processInfo.environment["BREWSKI_PASTEBOARD"] { return NSPasteboard(name: .init(name)) }
+        #endif
+        return .general
+    }
+
     /// Goes up with every press.
     @ViewState private var copies = 0
     @ViewState private var isDone = false
@@ -58,8 +66,8 @@ struct CopyButton: View {
                 // Can be a lot of text.
                 let text = await Task.detached { words.text(versions: versions) }.value
                 guard !Task.isCancelled else { return }
-                NSPasteboard.general.clearContents()
-                isDone = NSPasteboard.general.setString(text, forType: .string)
+                Self.pasteboard.clearContents()
+                isDone = Self.pasteboard.setString(text, forType: .string)
                 AccessibilityNotification.Announcement(isDone ? "Copied" : "Couldn't copy").post()
                 try? await Task.sleep(for: .seconds(2))
                 if !Task.isCancelled { isDone = false }
