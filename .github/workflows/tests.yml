@@ -1,15 +1,12 @@
-# Builds Brewski and runs the tests.
-#
-# Only runs by hand for now: Actions > Tests > Run workflow. While the repo is private, every minute on a
-# Mac costs money ($0.062 in December 2026). It is free once the repo is public. To run it for every
-# push to main and every pull request then, take the # away from the three lines under "on:".
+# Builds Brewski and runs the tests, for every push to main and every pull request. Also by hand:
+# Actions > Tests > Run workflow. Free as long as the repo is public.
 name: Tests
 
 on:
   workflow_dispatch:
-  # push:
-  #   branches: [main]
-  # pull_request:
+  push:
+    branches: [main]
+  pull_request:
 
 # Reading the code is all it needs, also for a pull request from someone else.
 permissions:

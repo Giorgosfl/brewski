@@ -588,4 +588,4 @@ BREWSKI_SIGN_IDENTITY="Developer ID Application: …" BREWSKI_NOTARY_PROFILE="<n
 
 - Those are only names. **Certificates, passwords and keys never go in the repo, in a script or on GitHub.**
 - **Never replace the zip of a release that is out.** Homebrew checks its SHA-256. Publish a new version instead.
-- The tests can run on GitHub too, for now only by hand: see `.github/workflows/tests.yml`.
+- The tests also run on GitHub, for every push to `main` and every pull request: see `.github/workflows/tests.yml`.
