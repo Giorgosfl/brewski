@@ -29,4 +29,6 @@ jobs:
           persist-credentials: false
       - run: swift --version
       - run: swift build --build-tests
-      - run: swift test --skip-build
+      # One at a time. All at once is too much for these Macs with three cores: tests that wait for something
+      # then give up too soon.
+      - run: swift test --skip-build --no-parallel
