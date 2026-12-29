@@ -103,7 +103,7 @@ All in `Sources/BrewskiCore/Models/`.
 - **`CatalogItem.Notice`**: why something is deprecated or disabled. `reason` is either a Homebrew code such as `fails_gatekeeper_check` or free text, so turn it into plain words before showing it.
 - **`CatalogFilter`**: all, apps or command-line tools.
 - **`CatalogProviding`**: where the catalog comes from. `savedCatalog(of:)` is the copy on disk, `latestCatalog(of:)` is the newest one. Both return a `CatalogSnapshot`.
-- **`SampleCatalog`**: example items that cover every field, including the empty cases.
+- **`SampleCatalog`** (in the tests): example items that cover every field, including the empty cases.
 
 ## Running Homebrew commands
 
@@ -203,7 +203,6 @@ case .installed(let it):
 - For names in the output of a command use `contents.item(named:kind:)`. `brew outdated` leaves the source out of app names, and old names can turn up. For catalog items use the `id`.
 - The token of something from an unofficial source has the source in it: `someone/tools/thing`. Commands accept that.
 - Homebrew leaves items it can't load out of `info --installed`, such as those from a [source that isn't approved](#unofficial-sources). The store adds them from `brew list`, with little more than a name. `it.source` says where something comes from and whether that is approved.
-- `looksLike(version:)` is only for display. Go by `brew outdated` to know whether there is an update.
 - Lists of items use `CatalogTable`, which only makes the rows on screen. It takes sections with or without a title, and a `TableBlock` for anything in between that isn't a row. Give a block a height if there can be many. `CatalogRow.Purpose` says what a row is for.
 
 To pretend that things are installed, see the top of `scripts/fake-brew`. In a folder with a link to it as `brew` and an `installed.json`, this shows them. The Try menu can then switch to the `installed.json` in the folder `next`:
@@ -547,7 +546,7 @@ echo password >/some/folder/case-zoom
 
 - **The version** is in the file `VERSION` and nowhere else. The oldest macOS comes from `Package.swift`.
 - **The SDK stamp.** Swift Package Manager stamps programs as built with the oldest macOS they run on, and then newer ones draw the old controls. `bundle.sh` tells the linker the real SDK. A plain `swift build` still has the old stamp, so judge how things look only in a bundle. `vtool -show-build <program>` shows it.
-- **Signing.** Helper first, then the app, and nothing in it may change after that. `BREWSKI_SIGN_IDENTITY` says who signs it. Without it the signature is only good for this Mac.
+- **Signing.** Helper first, then the app, and nothing in it may change after that. `BREWSKI_SIGN_IDENTITY` says who signs it. Without it the signature is only good for this Mac. With it, the app gets the one permission in `scripts/Brewski.entitlements`: without that, macOS doesn't let Homebrew quit an open app before it updates or uninstalls it.
 - **`package.sh` leaves other copies alone.** It works in `dist/release/` and stops if the app in there is open.
 - **The icon** is drawn by `icon/draw-icon.swift`, every size on its own. After a change run `scripts/make-icon.sh` and commit `icon/Brewski.icns`. The comments in it say why two sizes are left out.
 

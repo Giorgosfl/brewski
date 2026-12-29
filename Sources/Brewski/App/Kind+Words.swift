@@ -8,13 +8,6 @@ extension CatalogItem.Kind {
         }
     }
 
-    var pluralTitle: String {
-        switch self {
-        case .app: "Apps"
-        case .commandLineTool: "Command-line tools"
-        }
-    }
-
     var symbol: String {
         switch self {
         case .app: "macwindow"

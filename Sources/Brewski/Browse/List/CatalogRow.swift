@@ -300,9 +300,7 @@ struct CatalogRow: View {
         case .browse, .securityProblems, .notChecked: return nil
         case .installed: return (words.prefix(1).uppercased() + words.dropFirst(), problem.worst >= .high)
         case .updates:
-            let fixes = changes.security.fixes(for: problem)
-            let isFixed = !problem.isAboutNewest && fixes.allSatisfy { if case .available = $0 { true } else { false } }
-            return isFixed ? ("Fixes the \(words)", problem.worst >= .high) : nil
+            return changes.security.isSolvedByUpdate(problem) ? ("Fixes the \(words)", problem.worst >= .high) : nil
         }
     }
 

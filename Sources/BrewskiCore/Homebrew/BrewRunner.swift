@@ -6,6 +6,8 @@ import Foundation
 /// directly only for commands that just read, such as `info` or `install --dry-run`.
 public struct BrewRunner: Hashable, Sendable {
     public let executable: URL
+    /// The folder of Homebrew's own is one above the one with its command.
+    public var homebrewFolder: String { executable.deletingLastPathComponent().deletingLastPathComponent().path }
     /// How long `brew` gets to tidy up after being asked to stop.
     let politeWait: Duration
     /// How long what is left gets after being told to stop, before it is ended by force.

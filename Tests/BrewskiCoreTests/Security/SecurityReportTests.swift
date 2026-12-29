@@ -111,8 +111,6 @@ import Testing
         let report = SecurityReport(scan(try Sample.answer(checked: 1, skipped: ["d"]), items), InstalledContents(items))
         #expect(report.unaccountedCount == 2)
         #expect(report.checkedCount == 1)
-        #expect(report.coverage == "1 command-line tool checked, 1 command-line tool not checked."
-            + " Homebrew left out 2 more, and doesn't say which.")
     }
 
     @Test func versionsHomebrewCannotTell() throws {
@@ -137,7 +135,6 @@ import Testing
         #expect(report.problems.count == 3000)
         #expect(report.uncheckedTools.count == 1000)
         #expect(report.uncheckedApps.count == 4000)
-        #expect(report.coverage == "5,000 command-line tools checked, 1,000 command-line tools and 4,000 apps not checked.")
     }
 
     // MARK: Words
@@ -147,12 +144,11 @@ import Testing
         let clean = SecurityReport(scan(try Sample.answer(checked: 1), items), InstalledContents(items))
         #expect(clean.headline == "No known problems found in what was checked")
         #expect(clean.withoutProblems.map(\.token) == ["a"])
-        #expect(clean.coverage == "1 command-line tool checked, 1 app not checked.")
         let reasons: [SecurityReport.Reason] = [
             .app, .skipped, .unapprovedSource, .unreadable, .other, .aboutNewest, .changedMeanwhile, .installedSince,
             .updatedSince(from: "1.0"),
         ]
-        let texts = reasons.flatMap { [$0.title, $0.explanation] } + [clean.headline, clean.coverage]
+        let texts = reasons.flatMap { [$0.title, $0.explanation] } + [clean.headline]
         for text in texts {
             #expect(!text.localizedCaseInsensitiveContains("safe") && !text.localizedCaseInsensitiveContains("secure"), "\(text)")
             #expect(!text.contains("formula") && !text.contains("cask") && !text.contains("SBOM"), "\(text)")

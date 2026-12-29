@@ -78,24 +78,6 @@ private struct CleanupSheet: View {
     private let changedText = "This is more than what you said yes to, so nothing was removed. This is the new list."
 }
 
-/// Everything that was removed, and what was to go but is still here.
-struct CleanupResultSheet: View {
-    let result: CleanupResult
-    let close: () -> Void
-
-    var body: some View {
-        ConfirmationSheet(
-            mark: result.removed.isEmpty ? SheetMark(symbol: "exclamationmark.octagon", .bad) : SheetMark(symbol: "checkmark"),
-            title: result.removed.isEmpty ? "Nothing was removed" : "What was removed",
-            subtitle: Text(result.report.message), action: .close(), cancel: close
-        ) {
-            PartList(sections: [("Removed", result.removed), ("Still here", result.left)].compactMap { title, leftovers in
-                leftovers.isEmpty ? nil : .init(title: title, leftovers: leftovers)
-            })
-        }
-    }
-}
-
 extension PartList.Section {
     init(title: String, leftovers: [Leftover]) {
         self.init(title: title, rows: leftovers.map(PartList.Row.init))

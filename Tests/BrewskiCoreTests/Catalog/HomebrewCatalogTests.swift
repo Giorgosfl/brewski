@@ -140,26 +140,16 @@ import Testing
         #expect(try await !catalog.latestCatalog(of: .app).items.isEmpty)
     }
 
-    @Test func notesNameTheRealHomebrewFolder() async throws {
-        website.state.withLock {
-            $0.body = Data(#"""
-                [{"name": "a", "caveats": "Add $HOMEBREW_PREFIX/bin, see $HOMEBREW_PREFIX/etc and $HOMEBREW_CELLAR/a."}]
-                """#.utf8)
-        }
-        func catalog(in homebrewFolder: String) -> HomebrewCatalog {
-            HomebrewCatalog(
-                address: URL(string: "https://example.com/api/")!, folder: folder, homebrewFolder: homebrewFolder
-            ) { [website] in try website.answer($0) }
-        }
-        let expected = "Add /opt/homebrew/bin, see /opt/homebrew/etc and /opt/homebrew/Cellar/a."
-        let first = catalog(in: "/opt/homebrew")
-        #expect(try await first.latestCatalog(of: .commandLineTool).items.first?.caveats == expected)
-        #expect(await first.savedCatalog(of: .commandLineTool)?.items.first?.caveats == expected)
-        // Unchanged on the website, so this comes from the saved copy.
-        #expect(try await first.latestCatalog(of: .commandLineTool).items.first?.caveats == expected)
+    @Test func saysNothingAboutThisMac() async throws {
+        _ = try await catalog.latestCatalog(of: .app)
+        #expect(website.state.withLock { $0.requests.map(\.allHTTPHeaderFields) }
+            == [["User-Agent": "Brewski", "Accept-Language": "en"]])
+    }
 
-        // The same saved copy, read where Homebrew is somewhere else.
-        let moved = await catalog(in: "/usr/local").savedCatalog(of: .commandLineTool)
-        #expect(moved?.items.first?.caveats == "Add /usr/local/bin, see /usr/local/etc and /usr/local/Cellar/a.")
+    @Test func notesNameTheRealHomebrewFolder() {
+        let item = CatalogItem(
+            kind: .commandLineTool, token: "a", displayName: "a",
+            caveats: "Add $HOMEBREW_PREFIX/bin, see $HOMEBREW_PREFIX/etc and $HOMEBREW_CELLAR/a.")
+        #expect(item.caveats(homebrewFolder: "/usr/local") == "Add /usr/local/bin, see /usr/local/etc and /usr/local/Cellar/a.")
     }
 }

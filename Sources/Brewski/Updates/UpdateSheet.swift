@@ -179,8 +179,7 @@ private struct UpdateSheet: View {
     private func updateRow(_ part: ChangePart) -> PartList.Row {
         var row = PartList.Row(part)
         let security = changes.security
-        if let item = part.item, let problem = security.report?.problem(of: item.id), !security.fixes(for: problem).isEmpty,
-           security.fixes(for: problem).allSatisfy({ if case .available = $0 { true } else { false } }) {
+        if let item = part.item, let problem = security.report?.problem(of: item.id), security.isSolvedByUpdate(problem) {
             row.detail = "Fixes a security problem"
             row.isProblem = true
         }

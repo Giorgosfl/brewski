@@ -20,7 +20,7 @@ public final class OwnUpdater {
     /// Everything outside this class, so that tests can stand in for it.
     struct Surroundings {
         var fetch: @Sendable (URLRequest) async throws -> (Data, URLResponse) = { try await session.data(for: $0) }
-        var download: @Sendable (URL) async throws -> (URL, URLResponse) = { try await session.download(from: $0) }
+        var download: @Sendable (URLRequest) async throws -> (URL, URLResponse) = { try await session.download(for: $0) }
         var defaults = UserDefaults.standard
         var now: () -> Date = { Date() }
 
@@ -92,7 +92,7 @@ public final class OwnUpdater {
         lastAttempt = surroundings.now()
         if isAsked { state = .checking }
         do {
-            var request = URLRequest(url: OwnRelease.newest, cachePolicy: .reloadIgnoringLocalCacheData)
+            var request = URLRequest(anonymous: OwnRelease.newest)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             let (data, response) = try await surroundings.fetch(request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw OwnUpdateFailure.unreadable }
@@ -119,7 +119,7 @@ public final class OwnUpdater {
         }
         state = .downloading(version: release.version)
         do {
-            let (file, response) = try await surroundings.download(release.zip)
+            let (file, response) = try await surroundings.download(URLRequest(anonymous: release.zip))
             defer { try? FileManager.default.removeItem(at: file) }
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw OwnUpdateFailure.unreadable }
             // On the same disk as the app, so that replacing it can't stop halfway.

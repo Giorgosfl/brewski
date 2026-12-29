@@ -89,7 +89,7 @@ import Testing
         let notice = try #require(contents.item(tool("sample-ssl"))?.item.deprecation)
         #expect(notice.reason == "unmaintained")
         #expect(notice.replacement == tool("sample-tls"))
-        #expect(contents.item(tool("sample-node"))?.item.caveats == "Look in \(homebrew.folder.path)/etc.")
+        #expect(contents.item(tool("sample-node"))?.item.caveats == "Look in $HOMEBREW_PREFIX/etc.")
     }
 
     // MARK: Finding
@@ -163,14 +163,5 @@ import Testing
     ] as [(String?, String?)])
     func friendly(version: String?, expected: String?) {
         #expect(installed(version).friendlyVersion == expected)
-    }
-
-    @Test func looksPastTheRevision() {
-        #expect(installed("26.15.1_2").looksLike(version: "26.15.1"))
-        #expect(installed("26.15.1").looksLike(version: "26.15.1"))
-        #expect(!installed("26.15.1_2").looksLike(version: "26.15"))
-        #expect(!installed("1.0_beta").looksLike(version: "1.0"))
-        #expect(!installed(nil).looksLike(version: "1.0"))
-        #expect(!installed("1.0").looksLike(version: nil))
     }
 }

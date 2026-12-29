@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import BrewskiCore
@@ -13,6 +14,7 @@ final class OwnUpdaterTests {
     private let defaults = UpdateFixtures.defaults()
     private var isBusy = false
     private var restarts = 0
+    private let requests = Mutex<[URLRequest]>([])
 
     init() throws { try Self.makeApp(at: folder.appending(path: "Applications/Brewski.app"), version: "0.9.0") }
 
@@ -78,6 +80,18 @@ final class OwnUpdaterTests {
         #expect(restarts == 1)
     }
 
+    @Test func saysNothingAboutThisMac() async throws {
+        let updater = try updater(offering: "0.9.1")
+        await updater.check()
+        await updater.install()
+        let requests = requests.withLock(\.self)
+        #expect(requests.count == 2)
+        for request in requests {
+            #expect(request.value(forHTTPHeaderField: "User-Agent") == "Brewski")
+            #expect(request.value(forHTTPHeaderField: "Accept-Language") == "en")
+        }
+    }
+
     @Test func waitsForWhatIsGoingOn() async throws {
         let updater = try updater(offering: "0.9.1")
         await updater.check()
@@ -122,12 +136,14 @@ final class OwnUpdaterTests {
 
     private func updater(answer: Data?, zip: URL? = nil) -> OwnUpdater {
         var surroundings = OwnUpdater.Surroundings()
-        surroundings.fetch = { request in
+        surroundings.fetch = { [unowned self] request in
+            requests.withLock { $0.append(request) }
             guard let answer else { throw URLError(.notConnectedToInternet) }
             return (answer, HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
-        surroundings.download = { url in
-            (try #require(zip), HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+        surroundings.download = { [unowned self] request in
+            requests.withLock { $0.append(request) }
+            return (try #require(zip), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
         }
         surroundings.defaults = defaults
         return OwnUpdater(

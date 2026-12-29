@@ -145,9 +145,7 @@ private struct InstallSheet: View {
     }
 
     private var place: some View {
-        // The folder of Homebrew's own is one above the one with its command.
-        let folder = help?.homebrew.runner?.executable.deletingLastPathComponent().deletingLastPathComponent().path
-            ?? HomebrewCatalog.standardHomebrewFolder
+        let folder = help?.homebrew.runner?.homebrewFolder ?? HomebrewCatalog.standardHomebrewFolder
         return VStack(alignment: .leading, spacing: 6) {
             SheetLabel(title: "Where it goes")
             Text("Into Homebrew's own folder, \(Text(folder).monospaced().foregroundStyle(Look.text)). Nothing is added to Applications, and you can uninstall it here later.")

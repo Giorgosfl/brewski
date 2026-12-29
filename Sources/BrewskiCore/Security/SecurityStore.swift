@@ -65,10 +65,9 @@ public final class SecurityStore {
         }
     }
 
-    /// Beside the copies of the catalog. By the app's own identifier, so a copy for trying things out
-    /// doesn't leave pretend results for the real one.
+    /// Beside the copies of the catalog.
     public nonisolated static var standardFolder: URL {
-        URL.cachesDirectory.appending(path: "\(Bundle.main.bundleIdentifier ?? "io.github.giorgosfl.brewski")/Security")
+        URL.brewskiCaches.appending(path: "Security")
     }
 
     // MARK: What is known
@@ -95,6 +94,12 @@ public final class SecurityStore {
     public func fixes(for problem: SecurityReport.Problem) -> [SecurityFix] {
         let update = updates.item(problem.id), areKnown = updates.areKnown
         return problem.vulnerabilities.map { SecurityFix($0, of: problem, update: update, areUpdatesKnown: areKnown) }
+    }
+
+    /// Whether an update takes all of the problem away, for certain.
+    public func isSolvedByUpdate(_ problem: SecurityReport.Problem) -> Bool {
+        let fixes = fixes(for: problem)
+        return !fixes.isEmpty && fixes.allSatisfy { if case .available = $0 { true } else { false } }
     }
 
     // MARK: Scanning
