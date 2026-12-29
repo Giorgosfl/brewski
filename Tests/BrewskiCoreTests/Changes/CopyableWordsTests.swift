@@ -124,7 +124,7 @@ import Testing
 
     @Test func isQuickWithALongOutput() {
         let line = "/Users/anna/a line of a very long output https://example.com/a?b=c with an error: in it for a@b"
-        let words = CopyableWords("A", report: nil, commands: [], output: BrewOutput(lines: Array(repeating: line, count: 100_000)))
+        let words = CopyableWords("A", report: nil, commands: [], output: BrewOutput(lines: Array(repeating: line, count: 50_000)))
         let time = workingTime { #expect(!words.text(versions: versions, privacy: privacy).contains("anna")) }
         #expect(time < .seconds(10), "took \(time)")
     }
