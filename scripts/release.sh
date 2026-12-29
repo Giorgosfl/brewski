@@ -5,8 +5,8 @@
 #   --prerelease                    with either: a version for testing
 #
 # It stops if this isn't a clean `main`, if the version in VERSION was released before, or if a test
-# fails. Publishing also needs `gh` signed in to GitHub. Without the certificate and the login for Apple's
-# check, see scripts/package.sh, macOS warns people about the app and they have to allow it themselves.
+# fails. Publishing also needs `gh` signed in to GitHub, and the certificate and the login for Apple's check,
+# see scripts/package.sh. A Brewski that is signed refuses a newer one that isn't signed by the same team.
 #
 # Every Brewski that is out there offers what is published here, except with --prerelease. It looks for
 # `v<version>` and `Brewski-<version>.zip`, so those names can't change.
@@ -56,9 +56,8 @@ else
     stop "Couldn't ask GitHub whether there is a $tag already."
 fi
 
-notes=""
 if [[ -z "${BREWSKI_SIGN_IDENTITY:-}" || -z "${BREWSKI_NOTARY_PROFILE:-}" ]]; then
-    notes="Apple hasn't checked this app, so macOS stops it the first time. The README says how to open it. "
+    needed_to_publish "BREWSKI_SIGN_IDENTITY and BREWSKI_NOTARY_PROFILE aren't both set, see scripts/package.sh."
 fi
 if visibility="$(gh repo view --json visibility --jq .visibility)"; then
     [[ "$visibility" == PUBLIC ]] || needed_to_publish "The repo is private, so nobody else could download it."
@@ -78,7 +77,7 @@ inside="$(plutil -extract CFBundleShortVersionString raw dist/release/Brewski.ap
 sum="$(shasum -a 256 "$zip" | cut -d ' ' -f 1)"
 
 release=(gh release create "$tag" "$zip" --target "$commit" --title "Brewski $version"
-    --generate-notes --notes "${notes}For Macs with Apple silicon and macOS 15 or later. SHA-256 of the zip: $sum")
+    --generate-notes --notes "For Macs with Apple silicon and macOS 15 or later. SHA-256 of the zip: $sum")
 if $prerelease; then release+=(--prerelease); fi
 
 echo

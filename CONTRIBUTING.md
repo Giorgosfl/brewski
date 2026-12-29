@@ -60,10 +60,10 @@ To try it without changing what macOS allows, start a debug build with `BREWSKI_
 
 `OwnUpdater`, in `Sources/BrewskiCore/OwnUpdate/`, asks GitHub for the newest release. By itself it follows `updateSchedule` and only says something when there is a newer version. **Check for a Newer Brewski** in the Brewski menu always gives an answer. Both show in `OwnUpdateBar`, at the bottom of the window.
 
-- Nothing is downloaded before someone clicks. Then the zip has to have the SHA-256 that GitHub gives, and the app in it a whole signature, our identifier and the version it was offered as.
+- Nothing is downloaded before someone clicks. Then the zip has to have the SHA-256 that GitHub gives, and the app in it a whole signature, our identifier, the version it was offered as, and a macOS it needs that this Mac has.
 - It is unpacked on the same disk and swapped in one go. A small shell command opens the new one once the old one is gone.
 - It never restarts while Homebrew changes something or a question is open. It waits with **Restart** then.
-- **It trusts whoever can publish on our GitHub page.** Without a certificate from Apple there is nothing else to check. Once there is one, `OwnRelease.unpack` should ask for it.
+- **Only what the same team at Apple signed gets in.** `OwnRelease.unpack` holds the new app to the designated requirement of the one it replaces, so someone who gets into our GitHub page can't pass on another app. A copy without a certificate, such as 0.9.1 or one from `scripts/run.sh`, has no team to compare with and trusts GitHub. Releasing with another team's certificate would cut off everyone who has Brewski.
 - Debug builds only look when asked.
 
 ## The menu bar
@@ -572,9 +572,9 @@ Two scripts, and neither publishes anything by itself.
 | `scripts/package.sh` | The app and its zip in `dist/release/`. With a certificate it signs, has Apple check the app, and puts the proof in it before making the zip. Without one macOS stops a downloaded copy until someone allows it |
 | `scripts/release.sh` | Checks that this is a clean `main`, that the version is new and that the tests pass, runs `package.sh`, and prints the SHA-256 and what publishing would do. Only `--publish` really does it |
 
-For every release, raise the number in `VERSION`, commit, push, and run `scripts/release.sh --publish`. Every Brewski out there then offers it, unless it was published with `--prerelease`.
+For every release, raise the number in `VERSION`, commit, push, and run `scripts/release.sh --publish` as below. Every Brewski out there then offers it, unless it was published with `--prerelease`.
 
-To have Apple check it too, once, by hand, on the Mac that makes releases:
+Publishing needs a certificate from Apple and Apple's check. Once, by hand, on the Mac that makes releases:
 
 1. Get a **Developer ID Application** certificate in a paid Apple Developer account and put it in the keychain. `security find-identity -v -p codesigning` shows its name.
 2. Save the login for Apple's check with `xcrun notarytool store-credentials <name>`. It asks for the password itself.
