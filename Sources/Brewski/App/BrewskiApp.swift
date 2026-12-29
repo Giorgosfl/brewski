@@ -11,7 +11,8 @@ struct BrewskiApp: App {
                 homebrew: delegate.homebrew,
                 catalog: delegate.catalog,
                 navigation: delegate.navigation,
-                changes: delegate.changes
+                changes: delegate.changes,
+                ownUpdater: delegate.ownUpdater
             )
         }
         .defaultSize(width: 1240, height: 800)
@@ -22,6 +23,7 @@ struct BrewskiApp: App {
                 navigation: delegate.navigation, catalog: delegate.catalog, homebrew: delegate.homebrew,
                 changes: delegate.changes)
             ActionCommands(changes: delegate.changes)
+            OwnUpdateCommands(updater: delegate.ownUpdater)
             #if DEBUG
                 TryCommands(queue: delegate.queue)
             #endif

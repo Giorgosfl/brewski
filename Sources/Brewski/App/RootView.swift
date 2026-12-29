@@ -8,6 +8,7 @@ struct RootView: View {
     let catalog: CatalogStore
     let navigation: Navigation
     let changes: Changes
+    let ownUpdater: OwnUpdater
 
     /// What was chosen last in the list of a section, to find it back.
     @ViewState private var selections: [AppSection: CatalogItem.ID] = [:]
@@ -22,6 +23,7 @@ struct RootView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Group {
                     slowNote
+                    OwnUpdateBar(updater: ownUpdater, queue: changes.queue)
                     ActivityArea(queue: changes.queue)
                 }
                 .padding(.leading, besideSidebar)

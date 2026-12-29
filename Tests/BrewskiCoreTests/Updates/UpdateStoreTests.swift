@@ -222,7 +222,7 @@ import Testing
         try homebrew.write("offline", to: "update-case")
         #expect(try await checksWhenDue())
         #expect(try await checksWhenDue() == false)
-        clock.now += UpdateStore.retryInterval
+        clock.now += UpdateSchedule.retryInterval
         #expect(try await checksWhenDue())
         // By hand it is always possible.
         #expect(updates.canCheck)

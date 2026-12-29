@@ -83,7 +83,7 @@ private struct UpdateSettings: View {
             VStack(alignment: .leading, spacing: 0) {
                 SettingLine(
                     title: "Check for updates",
-                    note: "Brewski asks Homebrew what is new, but only while Brewski is open. Nothing is installed without asking."
+                    note: "Brewski asks Homebrew what is new, and GitHub whether there is a newer Brewski, but only while Brewski is open. Nothing is installed without asking."
                 ) {
                     Picker("Check for updates", selection: Binding(get: { updates.schedule }, set: choose)) {
                         ForEach(UpdateSchedule.allCases, id: \.self) { Text($0.title).tag($0) }
