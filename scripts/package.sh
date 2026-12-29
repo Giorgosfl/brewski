@@ -4,8 +4,8 @@
 #   scripts/package.sh
 # The version comes from the file VERSION.
 #
-# Without anything else the app is only good for this Mac: on another one, macOS refuses to open it.
-# For an app to give to others, set both of these:
+# Without anything else macOS stops the app on another Mac, until someone allows it in System Settings.
+# For an app that opens everywhere, set both of these:
 #   BREWSKI_SIGN_IDENTITY   the certificate, "Developer ID Application: <name> (<team>)". What there is:
 #                             security find-identity -v -p codesigning
 #   BREWSKI_NOTARY_PROFILE  the name under which the login for Apple's check is in the keychain. Once,
@@ -104,7 +104,7 @@ ditto -c -k --norsrc --noextattr --keepParent "$app" "$zip"
 echo "Made $app"
 echo "Made $zip"
 if [[ "$identity" == - ]]; then
-    echo "Only for this Mac: it isn't signed with a certificate, so macOS refuses to open it on another one."
+    echo "Not signed with a certificate: a downloaded copy has to be allowed in System Settings first."
 elif [[ -z "$profile" ]]; then
     echo "Signed, but not checked by Apple. For that, set BREWSKI_NOTARY_PROFILE too."
 fi

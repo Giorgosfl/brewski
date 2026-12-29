@@ -2,7 +2,7 @@
 
 A friendly Mac app for [Homebrew](https://brew.sh), which installs software on a Mac from the command line. Browse, install, update and remove apps and command-line tools without opening Terminal.
 
-> **Status:** version 0.9, not released yet. Everything below is built and tested, mostly with a pretend Homebrew and on one Mac with macOS 27. The app isn't signed or checked by Apple yet, so there is no download: for now you build it yourself.
+> **Status:** version 0.9, an early one. Everything below is built and tested, mostly with a pretend Homebrew and on one Mac with macOS 27. Apple hasn't checked the app yet, so macOS stops it the first time you open it.
 
 Brewski is an independent project. It isn't made by Homebrew, and Homebrew has nothing to do with it.
 
@@ -23,6 +23,14 @@ Everything is also in the menu bar, with a shortcut.
 - macOS 15 or later
 - [Homebrew](https://brew.sh) 7.0.13 or newer. Without it you can only browse, and Brewski says how to get it.
 
+## Install it
+
+1. Download the zip from the [newest release](https://github.com/Giorgosfl/brewski/releases/latest) and open it.
+2. Move `Brewski.app` to Applications and open it. macOS says it can't check it.
+3. If you trust it, go to System Settings > Privacy & Security, scroll down and choose **Open Anyway**.
+
+After that Brewski looks for newer versions of itself, as often as you choose in Settings, or when you choose **Check for a Newer Brewski** in the Brewski menu. It only installs one when you click **Update and Restart**.
+
 ## What goes over the internet
 
 Brewski has no account, no ads and no statistics of its own.
@@ -31,6 +39,7 @@ Brewski has no account, no ads and no statistics of its own.
 | --- | --- | --- |
 | It is open | Gets the list of apps and tools, and what is installed most. Says nothing about what is on your Mac | `formulae.brew.sh`, Homebrew's website |
 | It checks for updates. How often is up to you | Runs `brew update` | Homebrew's servers and GitHub |
+| At the same moments | Asks which Brewski is the newest, and downloads it if you say so. Says nothing about you or your Mac | GitHub |
 | You install or update something | Homebrew downloads it | Where Homebrew or the makers keep it |
 | You press the button for the security check, never by itself | Homebrew sends the web address of the source project and the version of your command-line tools, and nothing about your apps | [OSV.dev](https://osv.dev), run by Google. Sometimes also GitHub, to see whether there is a fix |
 
@@ -56,7 +65,7 @@ Make a finished app and a zip of it, without opening it:
 scripts/package.sh
 ```
 
-They go in `dist/release/`. The version number is in [VERSION](VERSION). Without a certificate from Apple this app only opens on the Mac it was made on. [CONTRIBUTING.md](CONTRIBUTING.md#making-a-release) has the rest.
+They go in `dist/release/`. The version number is in [VERSION](VERSION). [CONTRIBUTING.md](CONTRIBUTING.md#making-a-release) has the rest.
 
 Only build:
 
@@ -94,4 +103,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for how the code is laid out.
 
 ## License
 
-Not chosen yet. Until there is one, the code may be read but not reused.
+[MIT](LICENSE)

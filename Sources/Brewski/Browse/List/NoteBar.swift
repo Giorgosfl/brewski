@@ -6,12 +6,17 @@ struct NoteBar<Buttons: View>: View {
     private let message: String
     /// How much of it lies underneath the sidebar.
     var inset: CGFloat = 0
+    /// Instead of the warning sign and its colour, for what isn't a problem.
+    private let calmSymbol: String?
     private let buttons: Buttons
 
-    init(_ message: String, title: String? = nil, inset: CGFloat = 0, @ViewBuilder buttons: () -> Buttons) {
+    init(
+        _ message: String, title: String? = nil, inset: CGFloat = 0, calmSymbol: String? = nil, @ViewBuilder buttons: () -> Buttons
+    ) {
         self.message = message
         self.title = title
         self.inset = inset
+        self.calmSymbol = calmSymbol
         self.buttons = buttons()
     }
 
@@ -19,9 +24,9 @@ struct NoteBar<Buttons: View>: View {
         VStack(spacing: 0) {
             Hairline()
             HStack(spacing: 12) {
-                Image(systemName: "exclamationmark.triangle")
+                Image(systemName: calmSymbol ?? "exclamationmark.triangle")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Look.warning)
+                    .foregroundStyle(calmSymbol == nil ? Look.warning : Look.secondText)
                     .accessibilityHidden(true)
                 // No `fixedSize`: a longer text would push everything else out of the window.
                 VStack(alignment: .leading, spacing: 1) {
@@ -36,7 +41,7 @@ struct NoteBar<Buttons: View>: View {
             .padding(.trailing, Look.Space.trailing)
             .padding(.vertical, 11)
         }
-        .background(Look.warningBackground)
+        .background(calmSymbol == nil ? Look.warningBackground : Look.fill)
         .background(Look.background)
     }
 }

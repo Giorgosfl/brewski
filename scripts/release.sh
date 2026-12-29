@@ -5,8 +5,11 @@
 #   --prerelease                    with either: a version for testing
 #
 # It stops if this isn't a clean `main`, if the version in VERSION was released before, or if a test
-# fails. Publishing also needs the certificate and the login for Apple's check, see scripts/package.sh,
-# and `gh` signed in to GitHub.
+# fails. Publishing also needs `gh` signed in to GitHub. Without the certificate and the login for Apple's
+# check, see scripts/package.sh, macOS warns people about the app and they have to allow it themselves.
+#
+# Every Brewski that is out there offers what is published here, except with --prerelease. It looks for
+# `v<version>` and `Brewski-<version>.zip`, so those names can't change.
 #
 # Never replace the zip of a release that is out: Homebrew would refuse it for everyone, because its
 # SHA-256 isn't the one it knows. Raise the number in VERSION and publish a new one.
@@ -53,8 +56,10 @@ else
     stop "Couldn't ask GitHub whether there is a $tag already."
 fi
 
-[[ -n "${BREWSKI_SIGN_IDENTITY:-}" && -n "${BREWSKI_NOTARY_PROFILE:-}" ]] \
-    || needed_to_publish "The app has to be signed and checked by Apple. Set BREWSKI_SIGN_IDENTITY and BREWSKI_NOTARY_PROFILE, see scripts/package.sh."
+notes=""
+if [[ -z "${BREWSKI_SIGN_IDENTITY:-}" || -z "${BREWSKI_NOTARY_PROFILE:-}" ]]; then
+    notes="Apple hasn't checked this app, so macOS stops it the first time. The README says how to open it. "
+fi
 if visibility="$(gh repo view --json visibility --jq .visibility)"; then
     [[ "$visibility" == PUBLIC ]] || needed_to_publish "The repo is private, so nobody else could download it."
 else
@@ -73,7 +78,7 @@ inside="$(plutil -extract CFBundleShortVersionString raw dist/release/Brewski.ap
 sum="$(shasum -a 256 "$zip" | cut -d ' ' -f 1)"
 
 release=(gh release create "$tag" "$zip" --target "$commit" --title "Brewski $version"
-    --notes "For Macs with Apple silicon and macOS 15 or later. SHA-256 of the zip: $sum")
+    --generate-notes --notes "${notes}For Macs with Apple silicon and macOS 15 or later. SHA-256 of the zip: $sum")
 if $prerelease; then release+=(--prerelease); fi
 
 echo

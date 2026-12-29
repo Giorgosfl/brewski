@@ -53,8 +53,6 @@ public final class UpdateStore {
     private static let optionKey = "includesSelfUpdatingApps"
     private static let lastCheckedKey = "lastUpdateCheck"
     private static let scheduleKey = "updateSchedule"
-    /// How soon it tries again by itself after a check that failed.
-    static let retryInterval: TimeInterval = 30 * 60
 
     /// - Parameter runner: The Homebrew to ask, or `nil` while there is none.
     public convenience init(queue: BrewQueue, installed: InstalledStore, runner: @escaping @MainActor () -> BrewRunner?) {
@@ -196,12 +194,6 @@ public final class UpdateStore {
     /// For moments at which Brewski may look by itself: checks if the last time is long enough ago
     /// for `schedule`.
     public func checkIfDue() {
-        guard let interval = schedule.interval else { return }
-        func isRecent(_ date: Date?, _ interval: TimeInterval) -> Bool {
-            // Not when it is in the future, because the clock was wrong then.
-            date.map { (0..<interval).contains(now().timeIntervalSince($0)) } ?? false
-        }
-        guard !isRecent(lastChecked, interval), !isRecent(lastAttempt, Self.retryInterval) else { return }
-        check()
+        if schedule.isDue(last: lastChecked, lastAttempt: lastAttempt, now: now()) { check() }
     }
 }

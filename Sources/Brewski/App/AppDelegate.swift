@@ -54,6 +54,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isInFront: { NSApplication.shared.isActive }
     )
 
+    private(set) lazy var ownUpdater = OwnUpdater(
+        // A question that hangs in front of a window would keep Brewski from quitting.
+        isBusy: { [queue] in
+            queue.isBusyWithChanges || NSApplication.shared.windows.contains { $0.attachedSheet != nil }
+        },
+        restart: { [weak self] in
+            self?.isRestarting = true
+            NSApplication.shared.terminate(nil)
+        }
+    )
+    private var isRestarting = false
+
     private var isClosing = false
     private var terminationSignal: (any DispatchSourceSignal)?
 
@@ -81,10 +93,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Only decides whether it is time to look. How often that is, is up to the settings.
     private func lookForUpdatesNowAndThen() {
         let timer = Timer(timeInterval: 10 * 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.changes.checkForUpdatesIfDue() }
+            MainActor.assumeIsolated { self?.checkForUpdatesIfDue() }
         }
         timer.tolerance = 60
         RunLoop.main.add(timer, forMode: .common)
+    }
+
+    /// For what Homebrew has, and for Brewski itself.
+    private func checkForUpdatesIfDue() {
+        changes.checkForUpdatesIfDue()
+        // A copy for trying things out only looks when asked.
+        #if !DEBUG
+            Task { await ownUpdater.checkIfDue(changes.updates.schedule) }
+        #endif
     }
 
     /// After a click on the notification.
@@ -100,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidBecomeActive(_ notification: Notification) {
         homebrew.lookAgain()
         installed.startRefresh()
-        changes.checkForUpdatesIfDue()
+        checkForUpdatesIfDue()
         notices.sawUpdates()
         Task { await notices.lookAtPermission() }
     }
@@ -126,6 +147,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// After an update of Brewski itself. Something else has to open the new one, once this one is gone.
+    func applicationWillTerminate(_ notification: Notification) {
+        guard isRestarting else { return }
+        let opener = Process()
+        opener.executableURL = URL(filePath: "/bin/sh")
+        opener.arguments = [
+            "-c", #"while kill -0 "$0" 2>/dev/null; do sleep 0.1; done; exec /usr/bin/open "$1""#,
+            "\(ProcessInfo.processInfo.processIdentifier)", Bundle.main.bundlePath,
+        ]
+        try? opener.run()
     }
 
     private func stopAndQuit() {

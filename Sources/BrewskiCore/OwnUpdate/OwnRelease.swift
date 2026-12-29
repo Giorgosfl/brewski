@@ -1,0 +1,79 @@
+import CryptoKit
+import Foundation
+import Security
+
+/// A version of Brewski itself, as GitHub describes it.
+struct OwnRelease: Equatable, Sendable {
+    let version: String
+    let zip: URL
+    /// What GitHub worked out when the zip was uploaded.
+    let sha256: String
+
+    static let newest = URL(string: "https://api.github.com/repos/Giorgosfl/brewski/releases/latest")!
+
+    /// - Parameter answer: From `newest`. GitHub leaves versions for testing out of it.
+    init(answer: Data) throws {
+        struct Answer: Decodable {
+            struct File: Decodable {
+                let name: String
+                let browser_download_url: URL
+                let digest: String?
+            }
+            let tag_name: String
+            let assets: [File]
+        }
+        let answer = try JSONDecoder().decode(Answer.self, from: answer)
+        let version = String(answer.tag_name.trimmingPrefix("v"))
+        guard version.wholeMatch(of: /\d+\.\d+\.\d+/) != nil,
+              let file = answer.assets.first(where: { $0.name == "Brewski-\(version).zip" }),
+              let digest = file.digest, digest.hasPrefix("sha256:")
+        else { throw OwnUpdateFailure.unreadable }
+        self.version = version
+        zip = file.browser_download_url
+        sha256 = String(digest.dropFirst("sha256:".count))
+    }
+
+    func isNewer(than version: String) -> Bool {
+        self.version.compare(version, options: .numeric) == .orderedDescending
+    }
+
+    /// Unpacks a downloaded zip in `folder` and returns the app, but only if it is this version of the app
+    /// called `identifier`, whole and unchanged.
+    ///
+    /// shortcut: trusts whoever can publish on the GitHub page, check for our Developer ID here once there is one
+    @concurrent func unpack(_ file: URL, in folder: URL, identifier: String) async throws -> URL {
+        let sum = SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe))
+        guard sum.map({ String(format: "%02x", $0) }).joined() == sha256 else { throw OwnUpdateFailure.damaged }
+
+        let ditto = Process()
+        ditto.executableURL = URL(filePath: "/usr/bin/ditto")
+        ditto.arguments = ["-x", "-k", file.path, folder.path]
+        try ditto.run()
+        ditto.waitUntilExit()
+
+        let app = folder.appending(path: "Brewski.app")
+        let checks = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode | kSecCSCheckAllArchitectures)
+        var code: SecStaticCode?
+        guard ditto.terminationStatus == 0,
+              let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist")),
+              info["CFBundleIdentifier"] as? String == identifier,
+              info["CFBundleShortVersionString"] as? String == version,
+              SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+              SecStaticCodeCheckValidity(code, checks, nil) == errSecSuccess
+        else { throw OwnUpdateFailure.damaged }
+        return app
+    }
+}
+
+public enum OwnUpdateFailure: Error, Equatable, Sendable {
+    case unreachable, unreadable, damaged, cannotReplace
+
+    public var text: String {
+        switch self {
+        case .unreachable: "Brewski couldn't reach GitHub. Check your internet connection and try again."
+        case .unreadable: "GitHub's answer about the newest Brewski couldn't be read. Try again later."
+        case .damaged: "The download wasn't what it should be, so nothing was installed. Try again later."
+        case .cannotReplace: "macOS doesn't let Brewski replace itself where it is now. Move it to Applications, or download the new version yourself."
+        }
+    }
+}
