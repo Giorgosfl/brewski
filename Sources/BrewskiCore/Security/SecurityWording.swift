@@ -154,19 +154,6 @@ extension SecurityReport {
         case (let count, _): "\(count.formatted()) tools with known problems"
         }
     }
-
-    /// What the scan covers of what is installed now.
-    public var coverage: String {
-        func count(_ number: Int, _ word: String) -> String { "\(number.formatted()) \(word)\(number == 1 ? "" : "s")" }
-        let unchecked = [
-            uncheckedTools.isEmpty ? nil : count(uncheckedTools.count, "command-line tool"),
-            uncheckedApps.isEmpty ? nil : count(uncheckedApps.count, "app"),
-        ].compactMap(\.self)
-        let leftOut = unaccountedCount == 0
-            ? "" : " Homebrew left out \(unaccountedCount.formatted()) more, and doesn't say which."
-        return "\(count(checkedCount, "command-line tool")) checked"
-            + (unchecked.isEmpty ? "." : ", \(unchecked.asList) not checked.") + leftOut
-    }
 }
 
 /// What a scan tells others. Checked against the source of Homebrew 7.0.23: `cmd/vulns.rb`,

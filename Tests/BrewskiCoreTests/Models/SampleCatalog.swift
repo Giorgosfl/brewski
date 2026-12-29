@@ -1,5 +1,7 @@
 import Foundation
 
+@testable import BrewskiCore
+
 /// A few example items for tests and for trying the interface.
 /// Between them they cover every field, including the empty cases.
 public struct SampleCatalog: CatalogProviding {

@@ -11,6 +11,7 @@ struct ItemFacts: View {
     var hasReplacement = false
     let changes: Changes
 
+    @Environment(\.troubleHelp) private var help
     @ViewState private var whereabouts: AppPlaces.Whereabouts?
 
     private var update: OutdatedItem? { changes.updates.item(item.id) }
@@ -42,7 +43,10 @@ struct ItemFacts: View {
             }
             if update != nil { whatIsDifferent }
             if !others.isEmpty { editions }
-            if let caveats = item.caveats?.trimmedOrNil { notes(caveats) }
+            if let caveats = item.caveats(
+                homebrewFolder: help?.homebrew.runner?.homebrewFolder ?? HomebrewCatalog.standardHomebrewFolder)?.trimmedOrNil {
+                notes(caveats)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .task(id: installed) {

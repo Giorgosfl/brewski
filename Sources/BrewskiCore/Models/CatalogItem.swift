@@ -46,7 +46,7 @@ public struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
         }
     }
 
-    public let id: ID
+    public internal(set) var id: ID
     /// Cask: first entry of `name`. Formula: `name`.
     public let displayName: String
     /// `desc`
@@ -58,7 +58,7 @@ public struct CatalogItem: Identifiable, Hashable, Codable, Sendable {
     /// Cask: `depends_on.cask` and `depends_on.formula`. Formula: `dependencies`
     /// (what it needs to run; `build_dependencies` are left out).
     public let dependencies: [ID]
-    /// `caveats`: notes from Homebrew.
+    /// `caveats`: notes from Homebrew. To show them, use `caveats(homebrewFolder:)`.
     public let caveats: String?
     /// Set only when `deprecated` is true.
     public let deprecation: Notice?

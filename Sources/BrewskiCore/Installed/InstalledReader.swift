@@ -16,9 +16,8 @@ struct InstalledReader: Sendable {
                 JobReport("Homebrew's answer about what is installed makes no sense to Brewski.", advice: Trouble.askAgain),
                 answer.words)
         }
-        let folder = runner.executable.deletingLastPathComponent().deletingLastPathComponent().path
-        let items = decoded.map { $0.with(item: $0.item.fillingIn(homebrewFolder: folder)) }
-            .map { Receipt.addSource(to: $0, homebrewFolder: folder) }
+        let folder = runner.homebrewFolder
+        let items = decoded.map { Receipt.addSource(to: $0, homebrewFolder: folder) }
 
         // `info` silently leaves out what Homebrew can't load any more, for example because its
         // source is gone or isn't approved. `list` looks at the folders and still has it.

@@ -58,7 +58,8 @@ sign_bundle() {
     local all=(--force --sign "$identity") only_app=(--force --sign "$identity")
     if [[ "$identity" != - ]]; then
         all+=(--timestamp)
-        only_app+=(--timestamp --options runtime)
+        # With "runtime", macOS doesn't even ask whether Homebrew may quit an open app without this permission.
+        only_app+=(--timestamp --options runtime --entitlements scripts/Brewski.entitlements)
     fi
     # First the helper that passes on the password. "runtime" keeps other programs from getting into it.
     codesign "${all[@]}" --options runtime \

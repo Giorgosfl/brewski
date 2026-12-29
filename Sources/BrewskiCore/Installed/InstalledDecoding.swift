@@ -101,19 +101,8 @@ extension KeyedDecodingContainer where Key == CatalogDecoding.Key {
 extension CatalogItem {
     /// The same item under Homebrew's full name, which differs only for unofficial sources.
     func renamed(_ token: String) -> CatalogItem {
-        guard token != self.token else { return self }
-        return CatalogItem(
-            kind: kind,
-            token: token,
-            displayName: displayName,
-            summary: summary,
-            version: version,
-            homepage: homepage,
-            dependencies: dependencies,
-            caveats: caveats,
-            deprecation: deprecation,
-            disabling: disabling,
-            updatesItself: updatesItself
-        )
+        var item = self
+        item.id = ID(kind: kind, token: token)
+        return item
     }
 }

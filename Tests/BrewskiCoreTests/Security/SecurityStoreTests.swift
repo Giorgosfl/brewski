@@ -68,6 +68,8 @@ import Testing
         #expect(fixes[2] == [.unclear(newVersion: "26.15.1_3")])
         #expect(fixes[3] == [.available(newVersion: "2.0.0", fixedIn: "2.0.0")])
         #expect(fixes[4] == [.notYet(fixedIn: [])])
+        // Only if all of it goes away.
+        #expect(report.problems.map { security.isSolvedByUpdate($0) } == [false, false, false, true, false])
         // Reading only.
         #expect(queue.jobs.isEmpty)
         #expect(try homebrew.notes("upgrades").isEmpty)
@@ -263,7 +265,6 @@ import Testing
         let next = nextLaunch()
         #expect(next.lastScanned == clock.now)
         #expect(next.report?.problems == security.report?.problems)
-        #expect(next.report?.coverage == security.report?.coverage)
     }
 
     @Test(arguments: ["", "{", "[]", #"{"format": 1}"#, #"{"format": 0, "scan": {}}"#])

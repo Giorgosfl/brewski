@@ -14,7 +14,6 @@ public struct HomebrewCatalog: CatalogProviding {
 
     private let address: URL
     private let copies: SavedCatalogs
-    private let homebrewFolder: String
     private let fetch: Fetch
 
     /// Where Homebrew puts everything on this kind of Mac.
@@ -26,10 +25,9 @@ public struct HomebrewCatalog: CatalogProviding {
         #endif
     }
 
-    /// `homebrewFolder` is written into notes that mention it.
-    public init(homebrewFolder: String = HomebrewCatalog.standardHomebrewFolder) {
+    public init() {
         var address = URL(string: "https://formulae.brew.sh/api/")!
-        var folder = URL.cachesDirectory.appending(path: "io.github.giorgosfl.brewski/Catalog")
+        var folder = URL.brewskiCaches.appending(path: "Catalog")
         #if DEBUG
             // For trying the offline and first-launch states without touching the real copy:
             // open -n --env BREWSKI_CATALOG_URL=http://localhost:1/ --env BREWSKI_CATALOG_FOLDER=/some/folder dist/Brewski.app
@@ -37,34 +35,24 @@ public struct HomebrewCatalog: CatalogProviding {
             if let other = environment["BREWSKI_CATALOG_URL"].flatMap(URL.init(string:)) { address = other }
             if let other = environment["BREWSKI_CATALOG_FOLDER"] { folder = URL(filePath: other) }
         #endif
-        self.init(address: address, folder: folder, homebrewFolder: homebrewFolder, fetch: Self.download)
+        self.init(address: address, folder: folder, fetch: Self.download)
     }
 
-    init(
-        address: URL,
-        folder: URL,
-        homebrewFolder: String = HomebrewCatalog.standardHomebrewFolder,
-        fetch: @escaping Fetch
-    ) {
+    init(address: URL, folder: URL, fetch: @escaping Fetch) {
         self.address = address
         self.copies = SavedCatalogs(folder: folder)
-        self.homebrewFolder = homebrewFolder
         self.fetch = fetch
     }
 
     @concurrent public func savedCatalog(of kind: CatalogItem.Kind) async -> CatalogSnapshot? {
-        (copies.read(kind)?.snapshot).map(fillingInFolder)
+        copies.read(kind)?.snapshot
     }
 
     @concurrent public func latestCatalog(of kind: CatalogItem.Kind) async throws -> CatalogSnapshot {
         // Only a copy that can be read counts, so a damaged one is downloaded again in full.
         let saved = copies.read(kind)
 
-        // The saved copy does the caching, so keep the system's own cache out of it.
-        var request = URLRequest(
-            url: address.appending(path: kind.catalogFile),
-            cachePolicy: .reloadIgnoringLocalCacheData
-        )
+        var request = URLRequest(anonymous: address.appending(path: kind.catalogFile))
         if let etag = saved?.etag {
             request.setValue(etag, forHTTPHeaderField: "If-None-Match")
         }
@@ -81,23 +69,13 @@ public struct HomebrewCatalog: CatalogProviding {
             let snapshot = CatalogSnapshot(kind: kind, items: items, checkedAt: now)
             // Not being able to save only means downloading again next time.
             try? copies.write(snapshot, etag: http?.value(forHTTPHeaderField: "ETag"))
-            return fillingInFolder(snapshot)
+            return snapshot
         case (304, let saved?):
             copies.markChecked(kind, at: now)
-            return fillingInFolder(CatalogSnapshot(kind: kind, items: saved.snapshot.items, checkedAt: now))
+            return CatalogSnapshot(kind: kind, items: saved.snapshot.items, checkedAt: now)
         case (let status, _):
             throw Failure.unexpectedStatus(status ?? 0)
         }
-    }
-
-    /// Done on the way out. The saved copy keeps Homebrew's own text, so it stays right if the
-    /// folder changes.
-    private func fillingInFolder(_ snapshot: CatalogSnapshot) -> CatalogSnapshot {
-        CatalogSnapshot(
-            kind: snapshot.kind,
-            items: snapshot.items.map { $0.fillingIn(homebrewFolder: homebrewFolder) },
-            checkedAt: snapshot.checkedAt
-        )
     }
 
     private static let download: Fetch = { request in
@@ -105,6 +83,24 @@ public struct HomebrewCatalog: CatalogProviding {
     }
 
     private static let session = URLSession(configuration: .ephemeral)
+}
+
+extension URLRequest {
+    /// Says nothing about this Mac. For everything Brewski gets from the internet itself. It keeps its own
+    /// copies, so the system's cache stays out of it.
+    init(anonymous url: URL) {
+        self.init(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        // Otherwise the system fills in its own version and the languages of this Mac.
+        setValue("Brewski", forHTTPHeaderField: "User-Agent")
+        setValue("en", forHTTPHeaderField: "Accept-Language")
+    }
+}
+
+extension URL {
+    /// By the app's own identifier, so a copy for trying things out leaves the files of the real one alone.
+    static var brewskiCaches: URL {
+        cachesDirectory.appending(path: Bundle.main.bundleIdentifier ?? "io.github.giorgosfl.brewski")
+    }
 }
 
 extension CatalogItem.Kind {

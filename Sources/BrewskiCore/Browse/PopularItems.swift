@@ -68,7 +68,7 @@ public struct PopularItems: Sendable {
 
     public init() {
         var address = URL(string: "https://formulae.brew.sh/api/")!
-        var folder = URL.cachesDirectory.appending(path: "io.github.giorgosfl.brewski/Popular")
+        var folder = URL.brewskiCaches.appending(path: "Popular")
         #if DEBUG
             // The same as for the catalog. See `HomebrewCatalog`.
             let environment = ProcessInfo.processInfo.environment
@@ -122,11 +122,7 @@ public struct PopularItems: Sendable {
     }
 
     private func load(_ path: String, nameKey: String) async throws -> [String: Int] {
-        var request = URLRequest(url: address.appending(path: path), cachePolicy: .reloadIgnoringLocalCacheData)
-        // Otherwise the system fills in its own version and the languages of this Mac.
-        request.setValue("Brewski", forHTTPHeaderField: "User-Agent")
-        request.setValue("en", forHTTPHeaderField: "Accept-Language")
-        let (data, response) = try await fetch(request)
+        let (data, response) = try await fetch(URLRequest(anonymous: address.appending(path: path)))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure.unexpectedStatus(status) }
         let counts = Self.counts(from: data, nameKey: nameKey)
