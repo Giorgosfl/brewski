@@ -16,7 +16,7 @@ final class OwnUpdaterTests {
     private var restarts = 0
     private let requests = Mutex<[URLRequest]>([])
 
-    init() throws { try Self.makeApp(at: folder.appending(path: "Applications/Brewski.app"), version: "0.9.0") }
+    init() async throws { try await Self.makeApp(at: folder.appending(path: "Applications/Brewski.app"), version: "0.9.0") }
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
@@ -73,7 +73,7 @@ final class OwnUpdaterTests {
     // MARK: Installing
 
     @Test func replacesTheAppAndRestarts() async throws {
-        let updater = try updater(offering: "0.9.1")
+        let updater = try await updater(offering: "0.9.1")
         await updater.check()
         await updater.install()
         #expect(version == "0.9.1")
@@ -81,7 +81,7 @@ final class OwnUpdaterTests {
     }
 
     @Test func saysNothingAboutThisMac() async throws {
-        let updater = try updater(offering: "0.9.1")
+        let updater = try await updater(offering: "0.9.1")
         await updater.check()
         await updater.install()
         let requests = requests.withLock(\.self)
@@ -93,7 +93,7 @@ final class OwnUpdaterTests {
     }
 
     @Test func waitsForWhatIsGoingOn() async throws {
-        let updater = try updater(offering: "0.9.1")
+        let updater = try await updater(offering: "0.9.1")
         await updater.check()
         isBusy = true
         await updater.install()
@@ -109,7 +109,7 @@ final class OwnUpdaterTests {
 
     @Test(arguments: Damage.allCases)
     func leavesTheAppAloneWhenTheDownloadIsWrong(damage: Damage) async throws {
-        let updater = try updater(offering: "0.9.1", damage: damage)
+        let updater = try await updater(offering: "0.9.1", damage: damage)
         await updater.check()
         await updater.install()
         #expect(updater.state == .failed(.damaged))
@@ -124,8 +124,8 @@ final class OwnUpdaterTests {
         (#"identifier "org.example.sample" and anchor apple generic and certificate leaf[subject.OU] = ABCDE12345"#, false),
     ])
     func onlyTakesWhatTheSameTeamSigned(rule: String, isTaken: Bool) async throws {
-        try Self.run("/usr/bin/codesign", "--force", "--sign", "-", "--requirements", "=designated => \(rule)", app.path)
-        let updater = try updater(offering: "0.9.1")
+        try await Self.run("/usr/bin/codesign", "--force", "--sign", "-", "--requirements", "=designated => \(rule)", app.path)
+        let updater = try await updater(offering: "0.9.1")
         await updater.check()
         await updater.install()
         #expect(version == (isTaken ? "0.9.1" : "0.9.0"))
@@ -134,7 +134,7 @@ final class OwnUpdaterTests {
     }
 
     @Test func leavesTheAppAloneWhenTheNewOneNeedsANewerMacOS() async throws {
-        let updater = try updater(offering: "0.9.1", oldestMacOS: "99.0")
+        let updater = try await updater(offering: "0.9.1", oldestMacOS: "99.0")
         await updater.check()
         await updater.install()
         #expect(updater.state == .failed(.needsMacOS("99.0")))
@@ -143,7 +143,7 @@ final class OwnUpdaterTests {
     }
 
     @Test func saysSoWhenItCannotBeReplaced() async throws {
-        let updater = try updater(offering: "0.9.1")
+        let updater = try await updater(offering: "0.9.1")
         await updater.check()
         let place = app.deletingLastPathComponent().path
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: place)
@@ -176,15 +176,15 @@ final class OwnUpdaterTests {
             isBusy: { [unowned self] in isBusy }, restart: { [unowned self] in restarts += 1 })
     }
 
-    private func updater(offering version: String, damage: Damage? = nil, oldestMacOS: String = "15.0") throws -> OwnUpdater {
+    private func updater(offering version: String, damage: Damage? = nil, oldestMacOS: String = "15.0") async throws -> OwnUpdater {
         let new = folder.appending(path: "new/Brewski.app"), zip = folder.appending(path: "new.zip")
-        try Self.makeApp(
+        try await Self.makeApp(
             at: new, version: damage == .otherVersion ? "0.8.0" : version,
             identifier: damage == .otherApp ? "org.example.other" : Self.identifier, oldestMacOS: oldestMacOS)
         if damage == .changedAfterSigning {
             try Data("changed".utf8).write(to: new.appending(path: "Contents/Resources/note.txt"))
         }
-        try Self.run("/usr/bin/ditto", "-c", "-k", "--norsrc", "--keepParent", new.path, zip.path)
+        try await Self.run("/usr/bin/ditto", "-c", "-k", "--norsrc", "--keepParent", new.path, zip.path)
         let sum = SHA256.hash(data: try Data(contentsOf: zip)).map { String(format: "%02x", $0) }.joined()
         return updater(answer: Self.answer(version, sum: damage == .otherSum ? String(repeating: "0", count: 64) : sum), zip: zip)
     }
@@ -196,7 +196,7 @@ final class OwnUpdaterTests {
             """.utf8)
     }
 
-    private static func makeApp(at app: URL, version: String, identifier: String = identifier, oldestMacOS: String = "15.0") throws {
+    private static func makeApp(at app: URL, version: String, identifier: String = identifier, oldestMacOS: String = "15.0") async throws {
         for folder in ["MacOS", "Resources"] {
             try FileManager.default.createDirectory(at: app.appending(path: "Contents/\(folder)"), withIntermediateDirectories: true)
         }
@@ -207,12 +207,11 @@ final class OwnUpdaterTests {
             "CFBundleShortVersionString": version, "LSMinimumSystemVersion": oldestMacOS,
         ]
         try info.write(to: app.appending(path: "Contents/Info.plist"))
-        try run("/usr/bin/codesign", "--force", "--sign", "-", app.path)
+        try await run("/usr/bin/codesign", "--force", "--sign", "-", app.path)
     }
 
-    private static func run(_ program: String, _ arguments: String...) throws {
-        let process = try Process.run(URL(filePath: program), arguments: arguments)
-        process.waitUntilExit()
-        try #require(process.terminationStatus == 0)
+    private static func run(_ program: String, _ arguments: String...) async throws {
+        let result = await BrewRunner(executable: URL(filePath: program)).run(BrewCommand(arguments))
+        try #require(result.outcome == .succeeded)
     }
 }

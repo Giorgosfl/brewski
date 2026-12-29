@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import Security
+@preconcurrency import Security
 
 /// A version of Brewski itself, as GitHub describes it.
 struct OwnRelease: Equatable, Sendable {
@@ -44,21 +44,15 @@ struct OwnRelease: Equatable, Sendable {
         let sum = SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe))
         guard sum.map({ String(format: "%02x", $0) }).joined() == sha256 else { throw OwnUpdateFailure.damaged }
 
-        let ditto = Process()
-        ditto.executableURL = URL(filePath: "/usr/bin/ditto")
-        ditto.arguments = ["-x", "-k", file.path, folder.path]
-        try ditto.run()
-        ditto.waitUntilExit()
+        let ditto = await BrewRunner(executable: URL(filePath: "/usr/bin/ditto"))
+            .run(BrewCommand(["-x", "-k", file.path, folder.path]))
 
         let app = folder.appending(path: "Brewski.app")
-        let checks = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode | kSecCSCheckAllArchitectures)
-        var code: SecStaticCode?
-        guard ditto.terminationStatus == 0,
+        guard ditto.outcome == .succeeded,
               let info = NSDictionary(contentsOf: app.appending(path: "Contents/Info.plist")),
               info["CFBundleIdentifier"] as? String == identifier,
               info["CFBundleShortVersionString"] as? String == version,
-              SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
-              SecStaticCodeCheckValidity(code, checks, signer) == errSecSuccess
+              await Self.isWhole(app, signedBy: signer)
         else { throw OwnUpdateFailure.damaged }
         let mac = ProcessInfo.processInfo.operatingSystemVersion
         if let oldest = info["LSMinimumSystemVersion"] as? String,
@@ -66,6 +60,23 @@ struct OwnRelease: Equatable, Sendable {
             throw OwnUpdateFailure.needsMacOS(oldest)
         }
         return app
+    }
+
+    private static let checks = DispatchQueue(label: "brewski.signature")
+
+    /// macOS spreads this check over other threads and waits for them. On a Mac with few cores, a few checks at
+    /// once can keep all of Swift's threads waiting, and then none is left to do the work. So they have a queue
+    /// of their own.
+    private static func isWhole(_ app: URL, signedBy signer: SecRequirement?) async -> Bool {
+        await withCheckedContinuation { continuation in
+            checks.async {
+                let flags = SecCSFlags(rawValue: kSecCSStrictValidate | kSecCSCheckNestedCode | kSecCSCheckAllArchitectures)
+                var code: SecStaticCode?
+                continuation.resume(
+                    returning: SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess
+                        && SecStaticCodeCheckValidity(code!, flags, signer) == errSecSuccess)
+            }
+        }
     }
 
     /// What `app` says a newer version of it has to be signed as: with a Developer ID that is our identifier and
