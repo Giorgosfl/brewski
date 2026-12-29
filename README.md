@@ -26,8 +26,7 @@ Everything is also in the menu bar, with a shortcut.
 ## Install it
 
 1. Download the zip from the [newest release](https://github.com/Giorgosfl/brewski/releases/latest) and open it.
-2. Move `Brewski.app` to Applications and open it. macOS says it can't check it.
-3. If you trust it, go to System Settings > Privacy & Security, scroll down and choose **Open Anyway**.
+2. Move `Brewski.app` to Applications and open it.
 
 After that Brewski looks for newer versions of itself, as often as you choose in Settings, or when you choose **Check for a Newer Brewski** in the Brewski menu. It only installs one when you click **Update and Restart**.
 

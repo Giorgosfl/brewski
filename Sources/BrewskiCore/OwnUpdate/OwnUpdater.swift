@@ -126,7 +126,7 @@ public final class OwnUpdater {
             let folder = try FileManager.default.url(
                 for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: app, create: true)
             do {
-                unpacked = try await release.unpack(file, in: folder, identifier: identifier)
+                unpacked = try await release.unpack(file, in: folder, identifier: identifier, replacing: app)
             } catch {
                 try? FileManager.default.removeItem(at: folder)
                 throw error

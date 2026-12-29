@@ -38,10 +38,9 @@ struct OwnRelease: Equatable, Sendable {
     }
 
     /// Unpacks a downloaded zip in `folder` and returns the app, but only if it is this version of the app
-    /// called `identifier`, whole and unchanged.
-    ///
-    /// shortcut: trusts whoever can publish on the GitHub page, check for our Developer ID here once there is one
-    @concurrent func unpack(_ file: URL, in folder: URL, identifier: String) async throws -> URL {
+    /// called `identifier`, whole, unchanged and from whoever signed `current`.
+    @concurrent func unpack(_ file: URL, in folder: URL, identifier: String, replacing current: URL) async throws -> URL {
+        let signer = try Self.signer(of: current)
         let sum = SHA256.hash(data: try Data(contentsOf: file, options: .mappedIfSafe))
         guard sum.map({ String(format: "%02x", $0) }).joined() == sha256 else { throw OwnUpdateFailure.damaged }
 
@@ -59,14 +58,33 @@ struct OwnRelease: Equatable, Sendable {
               info["CFBundleIdentifier"] as? String == identifier,
               info["CFBundleShortVersionString"] as? String == version,
               SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
-              SecStaticCodeCheckValidity(code, checks, nil) == errSecSuccess
+              SecStaticCodeCheckValidity(code, checks, signer) == errSecSuccess
         else { throw OwnUpdateFailure.damaged }
+        let mac = ProcessInfo.processInfo.operatingSystemVersion
+        if let oldest = info["LSMinimumSystemVersion"] as? String,
+           oldest.compare("\(mac.majorVersion).\(mac.minorVersion).\(mac.patchVersion)", options: .numeric) == .orderedDescending {
+            throw OwnUpdateFailure.needsMacOS(oldest)
+        }
         return app
+    }
+
+    /// What `app` says a newer version of it has to be signed as: with a Developer ID that is our identifier and
+    /// our team at Apple. `nil` without a certificate, because then only that exact build would do.
+    private static func signer(of app: URL) throws -> SecRequirement? {
+        var code: SecStaticCode?
+        var requirement: SecRequirement?
+        var text: CFString?
+        guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+              SecCodeCopyDesignatedRequirement(code, [], &requirement) == errSecSuccess, let requirement,
+              SecRequirementCopyString(requirement, [], &text) == errSecSuccess, let text = text as String?
+        else { throw OwnUpdateFailure.cannotReplace }
+        return text.hasPrefix("cdhash") ? nil : requirement
     }
 }
 
 public enum OwnUpdateFailure: Error, Equatable, Sendable {
     case unreachable, unreadable, damaged, cannotReplace
+    case needsMacOS(String)
 
     public var text: String {
         switch self {
@@ -74,6 +92,7 @@ public enum OwnUpdateFailure: Error, Equatable, Sendable {
         case .unreadable: "GitHub's answer about the newest Brewski couldn't be read. Try again later."
         case .damaged: "The download wasn't what it should be, so nothing was installed. Try again later."
         case .cannotReplace: "macOS doesn't let Brewski replace itself where it is now. Move it to Applications, or download the new version yourself."
+        case .needsMacOS(let version): "The newest Brewski needs macOS \(version) or newer, and this Mac has an older version. Nothing was changed."
         }
     }
 }

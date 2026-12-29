@@ -117,6 +117,31 @@ final class OwnUpdaterTests {
         #expect(restarts == 0)
     }
 
+    /// Pretend apps have no certificate, but can say what a newer version has to be signed as, like one with a
+    /// certificate does.
+    @Test(arguments: [
+        (#"identifier "org.example.sample""#, true),
+        (#"identifier "org.example.sample" and anchor apple generic and certificate leaf[subject.OU] = ABCDE12345"#, false),
+    ])
+    func onlyTakesWhatTheSameTeamSigned(rule: String, isTaken: Bool) async throws {
+        try Self.run("/usr/bin/codesign", "--force", "--sign", "-", "--requirements", "=designated => \(rule)", app.path)
+        let updater = try updater(offering: "0.9.1")
+        await updater.check()
+        await updater.install()
+        #expect(version == (isTaken ? "0.9.1" : "0.9.0"))
+        #expect(restarts == (isTaken ? 1 : 0))
+        if !isTaken { #expect(updater.state == .failed(.damaged)) }
+    }
+
+    @Test func leavesTheAppAloneWhenTheNewOneNeedsANewerMacOS() async throws {
+        let updater = try updater(offering: "0.9.1", oldestMacOS: "99.0")
+        await updater.check()
+        await updater.install()
+        #expect(updater.state == .failed(.needsMacOS("99.0")))
+        #expect(version == "0.9.0")
+        #expect(restarts == 0)
+    }
+
     @Test func saysSoWhenItCannotBeReplaced() async throws {
         let updater = try updater(offering: "0.9.1")
         await updater.check()
@@ -151,11 +176,11 @@ final class OwnUpdaterTests {
             isBusy: { [unowned self] in isBusy }, restart: { [unowned self] in restarts += 1 })
     }
 
-    private func updater(offering version: String, damage: Damage? = nil) throws -> OwnUpdater {
+    private func updater(offering version: String, damage: Damage? = nil, oldestMacOS: String = "15.0") throws -> OwnUpdater {
         let new = folder.appending(path: "new/Brewski.app"), zip = folder.appending(path: "new.zip")
         try Self.makeApp(
             at: new, version: damage == .otherVersion ? "0.8.0" : version,
-            identifier: damage == .otherApp ? "org.example.other" : Self.identifier)
+            identifier: damage == .otherApp ? "org.example.other" : Self.identifier, oldestMacOS: oldestMacOS)
         if damage == .changedAfterSigning {
             try Data("changed".utf8).write(to: new.appending(path: "Contents/Resources/note.txt"))
         }
@@ -171,7 +196,7 @@ final class OwnUpdaterTests {
             """.utf8)
     }
 
-    private static func makeApp(at app: URL, version: String, identifier: String = identifier) throws {
+    private static func makeApp(at app: URL, version: String, identifier: String = identifier, oldestMacOS: String = "15.0") throws {
         for folder in ["MacOS", "Resources"] {
             try FileManager.default.createDirectory(at: app.appending(path: "Contents/\(folder)"), withIntermediateDirectories: true)
         }
@@ -179,7 +204,7 @@ final class OwnUpdaterTests {
         try Data("note".utf8).write(to: app.appending(path: "Contents/Resources/note.txt"))
         let info: NSDictionary = [
             "CFBundleExecutable": "Sample", "CFBundleIdentifier": identifier, "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": version,
+            "CFBundleShortVersionString": version, "LSMinimumSystemVersion": oldestMacOS,
         ]
         try info.write(to: app.appending(path: "Contents/Info.plist"))
         try run("/usr/bin/codesign", "--force", "--sign", "-", app.path)
