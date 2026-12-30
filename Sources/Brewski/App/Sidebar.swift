@@ -7,6 +7,8 @@ struct Sidebar: View {
     let navigation: Navigation
     let changes: Changes
     let homebrew: HomebrewModel
+    /// Of Brewski itself.
+    let version: String
 
     @FocusState private var hasFocus: Bool
     /// A new window starts here. That isn't worth a ring until someone uses the keyboard.
@@ -49,12 +51,36 @@ struct Sidebar: View {
             .accessibilityLabel("Sections")
             Spacer(minLength: 0)
             HomebrewStatusView(homebrew: homebrew)
+            aboutAndSettings
         }
         // Below the buttons that close the window.
         .padding(.top, 54)
         .padding([.horizontal], 10)
         .padding(.bottom, 2)
         .frame(maxHeight: .infinity)
+    }
+
+    private var aboutAndSettings: some View {
+        HStack(spacing: 0) {
+            Button { NSApp.orderFrontStandardAboutPanel(nil) } label: {
+                Label("Brewski \(version)", systemImage: "info.circle").frame(height: 28).contentShape(.rect)
+            }
+            .help("About Brewski")
+            .accessibilityLabel("About Brewski, version \(version)")
+            Spacer(minLength: 0)
+            SettingsLink {
+                Image(systemName: "gearshape").font(.system(size: 14, weight: .medium)).frame(width: 28, height: 28).contentShape(.rect)
+            }
+            .help("Settings")
+            .accessibilityLabel("Settings")
+        }
+        .buttonStyle(.plain)
+        .look(.description)
+        .foregroundStyle(Look.secondText)
+        .lineLimit(1)
+        .padding(.leading, 12)
+        .padding(.trailing, 5)
+        .padding(.bottom, 6)
     }
 
     private func move(_ direction: MoveCommandDirection) {
@@ -74,7 +100,13 @@ struct Sidebar: View {
         case .browse, .installed: EmptyView()
         case .updates:
             let count = changes.updates.count
-            if count > 0 { CountBadge(count: count, label: count == 1 ? "1 update" : "\(count) updates") }
+            if count > 0 {
+                let severity = changes.security.worstFixedByUpdates
+                CountBadge(
+                    count: count, isBad: severity.map { $0 >= .high } ?? false, isWarning: severity != nil,
+                    label: changes.updatesTitle)
+                    .help(changes.updatesTitle)
+            }
         case .health:
             // Only what a check really found. Without one there is nothing to say, not even that all is well.
             if let summary = SecuritySummary(changes.security.report) {

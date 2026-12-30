@@ -28,7 +28,7 @@ struct RootView: View {
                 }
                 .padding(.leading, besideSidebar)
             }
-            Sidebar(navigation: navigation, changes: changes, homebrew: homebrew)
+            Sidebar(navigation: navigation, changes: changes, homebrew: homebrew, version: ownUpdater.version)
             TopBar(navigation: navigation, changes: changes, isUsable: isUsable)
         }
         .background(Look.background)

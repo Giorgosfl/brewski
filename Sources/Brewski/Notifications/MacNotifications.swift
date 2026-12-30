@@ -14,6 +14,14 @@ final class MacNotifications: NSObject, NotificationDesk, UNUserNotificationCent
         self.open = open
         super.init()
         center.delegate = self
+        Task { await addBadge() }
+    }
+
+    /// Someone may have allowed notifications when Brewski didn't ask for the number on the Dock icon yet.
+    /// That was a yes, so macOS doesn't ask again.
+    private func addBadge() async {
+        let settings = await center.notificationSettings()
+        if settings.authorizationStatus == .authorized, settings.badgeSetting == .notSupported { _ = await ask() }
     }
 
     /// Has to be there before the app has finished starting, or a click that started it gets lost.
@@ -37,8 +45,9 @@ final class MacNotifications: NSObject, NotificationDesk, UNUserNotificationCent
     }
 
     func ask() async -> Bool {
-        // An error is a "no" too: there won't be any notifications.
-        (try? await center.requestAuthorization(options: [.alert])) ?? false
+        // An error is a "no" too: there won't be any notifications. With the badge, because macOS can hide the one
+        // on the Dock icon of an app that asks for notifications without it.
+        (try? await center.requestAuthorization(options: [.alert, .badge])) ?? false
     }
 
     func show(title: String, text: String) {
@@ -57,10 +66,12 @@ final class MacNotifications: NSObject, NotificationDesk, UNUserNotificationCent
         await MainActor.run { open() }
     }
 
-    /// Someone who just came to Brewski sees it there.
+    /// Someone who just came to Brewski sees it there, if the window is open.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions { [] }
+    ) async -> UNNotificationPresentationOptions {
+        await MainActor.run { NSApp.showsMainWindow } ? [] : [.banner, .list]
+    }
 }
 
 /// Asks and shows nothing, only writes it down. For where there can't be any, and for trying things out without

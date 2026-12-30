@@ -102,6 +102,21 @@ public final class SecurityStore {
         return !fixes.isEmpty && fixes.allSatisfy { if case .available = $0 { true } else { false } }
     }
 
+    /// How bad the worst problem is that an update takes away for certain. `nil` if there is none, and also
+    /// if nobody scanned: that isn't the same as fine.
+    public func severityFixed(byUpdating id: CatalogItem.ID) -> Vulnerability.Severity? {
+        guard let problem = report?.problem(of: id) else { return nil }
+        // Worst first.
+        return zip(problem.vulnerabilities, fixes(for: problem))
+            .first { if case .available = $0.1 { true } else { false } }?.0.severity
+    }
+
+    /// The worst of those of all updates, without what is held.
+    public var worstFixedByUpdates: Vulnerability.Severity? {
+        report?.problems.filter { updates.item($0.id)?.isHeld == false }
+            .compactMap { severityFixed(byUpdating: $0.id) }.max()
+    }
+
     // MARK: Scanning
 
     public var canScan: Bool { activity == nil && runner() != nil }

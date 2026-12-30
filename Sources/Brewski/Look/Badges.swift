@@ -62,21 +62,26 @@ struct CountBadge: View {
     let count: Int
     /// For something that is wrong. Gets a sign as well.
     var isBad = false
+    /// The same, but less bad. Doesn't matter with `isBad`.
+    var isWarning = false
     /// What it counts, for VoiceOver: "3 updates".
     let label: String
 
     var body: some View {
         HStack(spacing: 3) {
-            if isBad { Image(systemName: "exclamationmark.octagon").font(.system(size: 10.5, weight: .bold)) }
+            if isBad || isWarning {
+                Image(systemName: isBad ? "exclamationmark.octagon" : "exclamationmark.triangle")
+                    .font(.system(size: 10.5, weight: .bold))
+            }
             Text(count, format: .number)
         }
         .font(.system(size: 12, weight: .semibold).monospacedDigit())
-        .foregroundStyle(isBad ? .white : Look.text)
+        .foregroundStyle(isBad ? .white : isWarning ? Look.warning : Look.text)
         .padding(.horizontal, 6)
         .frame(minWidth: 22, minHeight: 20)
         .background(isBad ? Look.badFill : Look.strongFill, in: .capsule)
         // On a red header the red one would disappear.
-        .overlay { Capsule().strokeBorder(isBad ? .white.opacity(0.45) : Look.outline) }
+        .overlay { Capsule().strokeBorder(isBad ? .white.opacity(0.45) : isWarning ? Look.warning : Look.outline) }
         .accessibilityElement()
         .accessibilityLabel(label)
     }

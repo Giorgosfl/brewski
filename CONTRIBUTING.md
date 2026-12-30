@@ -46,15 +46,26 @@ All in `SettingsView`: a `SettingsGroup` with a `SettingLine` for each. The valu
 | Setting | Where it lives | Remembered as |
 | --- | --- | --- |
 | Appearance | `AppearanceChoice` | `appearance` |
+| Open at login | `SMAppService.mainApp` | macOS remembers it |
+| Keep in the menu bar | `@AppStorage`, in `BrewskiApp` and read by `AppDelegate` | `livesInMenuBar` |
 | Check for updates | `UpdateStore.schedule` | `updateSchedule` |
 | Tell me when updates are ready | `UpdateNotices.isOn` | `notifiesAboutUpdates` |
 | Include all apps that update themselves | `UpdateStore.includesSelfUpdating` | `includesSelfUpdatingApps` |
 | Show extras | `@AppStorage`, here and in Installed | `showsExtras` |
 | Which Homebrew | `HomebrewModel` | `chosenHomebrew` |
 
-**The notification** is `UpdateNotices`, in `Sources/BrewskiCore/Updates/`. It is off until someone turns it on, and only then does macOS ask for permission. There is one after a check that found something new while Brewski wasn't in front. What was in the window before, or in an earlier notification, isn't new; the versions it knows are remembered. Brewski installs nothing in the background, and only looks while it is open.
+**The notification** is `UpdateNotices`, in `Sources/BrewskiCore/Updates/`. It is off until someone turns it on, and only then does macOS ask for permission. There is one after a check that found something new while Brewski wasn't in front, or had no window open. What was in the window before, or in an earlier notification, isn't new; the versions it knows are remembered. Brewski installs nothing in the background, and only looks while it is open.
 
 To try it without changing what macOS allows, start a debug build with `BREWSKI_NOTIFICATIONS=allow` or `refuse`. It then only writes down what it would show.
+
+## Without a window
+
+With **Keep in the menu bar** on, closing the window doesn't quit. `MenuBarIcon` stays, and `AppDelegate.matchDock()` takes Brewski out of the Dock until there is a window again, but not while something runs: the Dock icon is what asks for attention when the password is needed. `AppDelegate.show(_:)` brings the window back, from the icon as well as from the notification.
+
+- **At login** macOS opens no window, unless there was one the last time. So `startAtLogin()` finds Homebrew and counts the updates, which otherwise the window does.
+- **What is installed** is read again every ten minutes then, because nobody comes to the window.
+- **The number on the Dock icon** is `UpdateStore.count`. It has to be set again when Brewski comes back in the Dock.
+- **The colour** of the number in the sidebar and of the mug is `SecurityStore.worstFixedByUpdates`: the worst problem that an update takes away for certain. Without a security check there is none, and Updates says so.
 
 ## A newer Brewski
 

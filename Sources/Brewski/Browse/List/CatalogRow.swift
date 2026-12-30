@@ -254,6 +254,9 @@ struct CatalogRow: View {
         switch changes.updater.state(of: item.id) {
         case .available:
             if installed?.updatesItself == true { StatusLabel.updatesItself }
+            if let severity = changes.security.severityFixed(byUpdating: item.id) {
+                LevelBadge(severity).accessibilityLabel("Severity: \(severity.title)")
+            }
             updateButton
         case .held:
             StatusLabel.held
