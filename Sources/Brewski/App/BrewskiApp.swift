@@ -4,6 +4,8 @@ import SwiftUI
 @main
 struct BrewskiApp: App {
     @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @AppStorage(AppDelegate.menuBarKey) private var livesInMenuBar = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         Window("Brewski", id: "main") {
@@ -33,6 +35,15 @@ struct BrewskiApp: App {
                 appearance: delegate.appearance, homebrew: delegate.homebrew, changes: delegate.changes,
                 notices: delegate.notices)
         }
+        MenuBarExtra(isInserted: $livesInMenuBar) {
+            MenuBarMenu(changes: delegate.changes, show: delegate.show)
+        } label: {
+            MenuBarIcon(changes: delegate.changes)
+        }
+        // Also when someone drags the icon out of the menu bar.
+        .onChange(of: livesInMenuBar) { delegate.matchDock() }
+        // Once, at the start.
+        .onChange(of: 0, initial: true) { delegate.openMainWindow = { openWindow(id: "main") } }
     }
 }
 

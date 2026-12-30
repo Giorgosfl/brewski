@@ -11,11 +11,13 @@ Brewski is an independent project. It isn't made by Homebrew, and Homebrew has n
 - **Browse:** search everything Homebrew offers, or look through it by what it does, with what is popular
 - **Install, update and uninstall:** you always see first what would change, and nothing happens until you say yes
 - **Installed:** what is on this Mac, and which extras came along with it
-- **Updates:** one at a time or all at once, or hold something at its version
+- **Updates:** one at a time or all at once, or hold something at its version. After a security check, a colour and a word say how bad the problem is that an update fixes
 - **Health:** known security problems, what Homebrew is phasing out, what can be cleaned up, and Homebrew's check of itself
 - **No Terminal needed:** it asks for the admin password when a step needs one, and says in plain words what went wrong
 
 Everything is also in the menu bar, with a shortcut.
+
+The Dock icon shows how many updates there are. In Settings you can have Brewski open at login, and keep it as an icon in the menu bar when its window is closed. Both are off at first.
 
 ## What you need
 

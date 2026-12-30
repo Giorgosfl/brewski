@@ -75,6 +75,23 @@ import Testing
         #expect(try homebrew.notes("upgrades").isEmpty)
     }
 
+    /// The colour of the badge and of the rows in Updates.
+    @Test func howBadWhatUpdatesFixIs() async throws {
+        #expect(security.worstFixedByUpdates == nil)
+        try await scan()
+        // Its critical one goes away, even if that isn't certain for the other.
+        #expect(security.severityFixed(byUpdating: Sample.tool("sample-get")) == .critical)
+        // There is an update, but it isn't known whether that helps.
+        #expect(security.severityFixed(byUpdating: Sample.tool("sample-json")) == nil)
+        #expect(security.severityFixed(byUpdating: Sample.tool("sample-new")) == nil)
+        #expect(security.worstFixedByUpdates == .critical)
+        // What is held isn't in the count, so not in its colour either.
+        try homebrew.write("formula sample-held 2.0.0\n", to: "newest.txt")
+        await installed.refresh()
+        #expect(security.severityFixed(byUpdating: Sample.tool("sample-held")) == .low)
+        #expect(security.worstFixedByUpdates == nil)
+    }
+
     @Test func aCleanResult() async throws {
         try homebrew.write("", to: "vulns.txt")
         try await scan()

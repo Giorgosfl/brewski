@@ -101,6 +101,26 @@ import Testing
         #expect(updates.readProblem == nil)
     }
 
+    @Test func theCountInWords() async throws {
+        #expect(updates.title == "Updates not known yet")
+        await installed.refresh()
+        #expect(updates.title == "5 updates")
+        try homebrew.write("offline", to: "update-case")
+        try await check()
+        #expect(updates.title == "5 updates, last check failed")
+        // None that Homebrew knows of, but it couldn't look.
+        try homebrew.write("", to: "newest.txt")
+        await installed.refresh()
+        #expect(updates.title == "Couldn't check for updates")
+        try homebrew.remove("update-case")
+        #expect(updates.lastChecked == nil)
+        try await check()
+        #expect(updates.title == "No updates found")
+        try homebrew.write("formula sample-get 2.0\n", to: "newest.txt")
+        await installed.refresh()
+        #expect(updates.title == "1 update")
+    }
+
     // MARK: Checking
 
     @Test func getsTheNewestList() async throws {

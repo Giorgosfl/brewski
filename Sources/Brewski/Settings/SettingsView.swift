@@ -1,4 +1,5 @@
 import BrewskiCore
+import ServiceManagement
 import SwiftUI
 
 /// The Settings window. Each group of settings is a `SettingsGroup` under the others.
@@ -14,6 +15,7 @@ struct SettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 AppearanceSettings(choice: appearance)
+                StartSettings()
                 UpdateSettings(changes: changes, notices: notices)
                 InstalledSettings()
                 SettingsGroup(title: "Homebrew") { HomebrewPlaceView(homebrew: homebrew) }
@@ -69,6 +71,66 @@ private struct SettingLine<Control: View>: View {
         }
         .padding(.vertical, 8)
         .frame(minHeight: 52)
+    }
+}
+
+/// Whether Brewski is there without opening it.
+private struct StartSettings: View {
+    @AppStorage(AppDelegate.menuBarKey) private var livesInMenuBar = false
+    /// macOS remembers this one, and it can be changed in System Settings at any time.
+    @ViewState private var login = SMAppService.mainApp.status
+    @ViewState private var problem: String?
+
+    var body: some View {
+        SettingsGroup(title: "Start") {
+            VStack(alignment: .leading, spacing: 0) {
+                SettingLine(
+                    title: "Open at login",
+                    note: livesInMenuBar
+                        ? "Brewski starts in the menu bar when you log in, without a window."
+                        : "Brewski starts when you log in. You find it in the Dock."
+                ) {
+                    Toggle("Open at login", isOn: Binding(
+                        get: { login == .enabled || login == .requiresApproval }, set: openAtLogin))
+                        .toggleStyle(.switch)
+                }
+                if login == .requiresApproval || problem != nil { trouble.padding(.bottom, 12) }
+                Hairline()
+                SettingLine(
+                    title: "Keep in the menu bar",
+                    note: "A mug at the top of the screen shows how many updates there are. Closing the window doesn't quit Brewski then."
+                ) {
+                    Toggle("Keep in the menu bar", isOn: $livesInMenuBar).toggleStyle(.switch)
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            login = SMAppService.mainApp.status
+        }
+    }
+
+    private var trouble: some View {
+        NoteBox(tone: .warning, symbol: "exclamationmark.triangle") {
+            HStack(spacing: 14) {
+                Text(problem ?? "macOS doesn't let Brewski open at login. Allow it in System Settings, under Login Items.")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Open System Settings") { SMAppService.openSystemSettingsLoginItems() }
+                    .buttonStyle(.look())
+            }
+        }
+    }
+
+    private func openAtLogin(_ isOn: Bool) {
+        problem = nil
+        do {
+            if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            problem = "macOS couldn't change this: \(error.localizedDescription)"
+        }
+        login = SMAppService.mainApp.status
+        // Then the note about that says it better.
+        if login == .requiresApproval { problem = nil }
     }
 }
 

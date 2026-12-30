@@ -89,6 +89,17 @@ public final class UpdateStore {
     /// How many there are to update, so without what is held.
     public var count: Int { entries?.values.count { !$0.isHeld } ?? 0 }
 
+    /// `count` in words. Never says that there are none if that isn't certain.
+    public var title: String {
+        let isUncertain = checkProblem != nil || readProblem != nil
+        switch count {
+        case 0 where isUncertain: return "Couldn't check for updates"
+        case 0 where entries == nil: return "Updates not known yet"
+        case 0: return lastChecked == nil ? "Not checked for updates yet" : "No updates found"
+        default: return (count == 1 ? "1 update" : "\(count.formatted()) updates") + (isUncertain ? ", last check failed" : "")
+        }
+    }
+
     /// `nil` when there is no newer version, but also when that isn't known.
     public func item(_ id: CatalogItem.ID) -> OutdatedItem? { entries?[Self.key(id)].map(item) }
 

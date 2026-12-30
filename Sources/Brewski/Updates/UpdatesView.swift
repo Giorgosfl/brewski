@@ -7,6 +7,9 @@ struct UpdatesView: View {
     let catalog: CatalogStore
     let list: SectionList
 
+    @Environment(\.troubleHelp) private var help
+    @AppStorage("healthArea") private var healthArea = HealthArea.security
+
     private var updates: UpdateStore { changes.updates }
     private var updater: Updater { changes.updater }
 
@@ -146,6 +149,7 @@ struct UpdatesView: View {
             section("Held at their version", groups.held, "updates leave these alone"),
             section("Not checked", groups.unapproved, "their source isn't approved"),
         ].filter { !$0.items.isEmpty || !$0.blocks.isEmpty }
+        if !groups.ready.isEmpty, changes.security.lastScanned == nil { sections.append(.init(blocks: [severityUnknown])) }
         if let text = installed.selfUpdatingText(areIncluded: updates.includesSelfUpdating) {
             sections.append(.init(blocks: [selfUpdating(text)]))
         }
@@ -189,6 +193,25 @@ struct UpdatesView: View {
                 }
             }
             .padding(.bottom, 10)
+        }
+    }
+
+    /// Only the person may start that check, so this leads to where it says what it sends.
+    private var severityUnknown: TableBlock {
+        TableBlock("severity unknown") {
+            NoteBox(tone: .plain, symbol: "shield") {
+                HStack(spacing: 14) {
+                    Text("Which of these fix a security problem, and how bad it is, isn't known yet. The security check can tell for command-line tools.")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Go to Security") {
+                        healthArea = .security
+                        help?.navigation.show(.health)
+                    }
+                    .buttonStyle(.look())
+                }
+            }
+            .padding(.top, 22)
         }
     }
 
