@@ -2,7 +2,9 @@
 
 A friendly Mac app for [Homebrew](https://brew.sh), which installs software on a Mac from the command line. Browse, install, update and remove apps and command-line tools without opening Terminal.
 
-> **Status:** version 0.9, an early one. Everything below is built and tested, mostly with a pretend Homebrew and on one Mac with macOS 27. Apple hasn't checked the app yet, so macOS stops it the first time you open it.
+See it on [its website](https://giorgosfl.github.io/brewski/).
+
+> **Status:** version 0.9, an early one. Everything below is built and tested, mostly with a pretend Homebrew and on one Mac with macOS 27. The app is signed, and Apple has checked it for malicious software.
 
 Brewski is an independent project. It isn't made by Homebrew, and Homebrew has nothing to do with it.
 
@@ -25,10 +27,18 @@ Everything is also in the menu bar, with a shortcut.
 
 ## Install it
 
+With Homebrew, paste this in Terminal:
+
+```bash
+brew install --cask giorgosfl/tap/brewski
+```
+
+Or with a download:
+
 1. Download the zip from the [newest release](https://github.com/Giorgosfl/brewski/releases/latest) and open it.
 2. Move `Brewski.app` to Applications and open it.
 
-After that Brewski looks for newer versions of itself, as often as you choose in Settings, or when you choose **Check for a Newer Brewski** in the Brewski menu. It only installs one when you click **Update and Restart**.
+Either way, Brewski then looks for newer versions of itself, as often as you choose in Settings, or when you choose **Check for a Newer Brewski** in the Brewski menu. It only installs one when you click **Update and Restart**.
 
 ## What goes over the internet
 
