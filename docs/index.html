@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brewski, a friendly Mac app for Homebrew</title>
+<meta name="description" content="Browse, install, update and remove apps and command-line tools on your Mac without opening Terminal. Open source, for macOS 15 or later.">
+<meta name="theme-color" content="#ffc73d" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f0ae1c" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Brewski, a friendly Mac app for Homebrew">
+<meta property="og:description" content="Browse, install, update and remove apps and command-line tools without opening Terminal.">
+<meta property="og:url" content="https://giorgosfl.github.io/brewski/">
+<meta property="og:image" content="https://giorgosfl.github.io/brewski/images/browse-light.webp">
+<link rel="icon" type="image/png" href="images/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <div class="wide">
+    <nav aria-label="Main">
+      <a class="name" href="./"><img src="images/icon.png" width="36" height="36" alt="">Brewski</a>
+      <a href="#features">What it does</a>
+      <a href="#install">Install</a>
+      <a href="#privacy">Privacy</a>
+      <a href="https://github.com/Giorgosfl/brewski">Source</a>
+    </nav>
+    <div class="hello">
+      <div>
+        <h1>A friendly Mac app for Homebrew</h1>
+        <p>Homebrew installs software on a Mac from the command line. With Brewski you browse, install, update and remove apps and command-line tools without opening Terminal.</p>
+        <div class="buttons">
+          <a class="button main" href="https://github.com/Giorgosfl/brewski/releases/latest">Download the newest release</a>
+          <a class="button" href="#install">Install with Homebrew</a>
+        </div>
+        <p class="small">Open source. For Macs with Apple silicon and macOS 15 or later.</p>
+      </div>
+      <img src="images/icon.webp" width="512" height="512" alt="Brewski's icon: a golden bottle cap with a B on it">
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <figure class="window wide">
+    <picture>
+      <source srcset="images/browse-dark.webp" media="(prefers-color-scheme: dark)">
+      <img class="shot" src="images/browse-light.webp" width="1240" height="800" alt="Brewski's Browse page, with a pick of the week, updates that are ready, what is popular this month, and groups such as Browsers, Video and Music.">
+    </picture>
+    <figcaption>Search everything Homebrew offers, or look through it by what it does. The pictures on this page show made-up examples.</figcaption>
+  </figure>
+
+  <section id="features" class="wide" aria-label="What it does">
+    <div class="feature">
+      <div>
+        <h2>You always see first what would change</h2>
+        <p>Before it installs, updates or uninstalls anything, Brewski shows what that would change, such as the extras that come along. Nothing happens until you say yes.</p>
+      </div>
+      <picture>
+        <source srcset="images/install-dark.webp" media="(prefers-color-scheme: dark)">
+        <img class="shot crop" src="images/install-light.webp" width="660" height="580" loading="lazy" alt="The question before installing imagemagick. It lists the 10 extras that come along with their versions, says which folder it goes in, and has the buttons Cancel and Install.">
+      </picture>
+    </div>
+    <div class="feature">
+      <div>
+        <h2>Update one thing, or everything</h2>
+        <p>See which version you have and which one is new. Update one at a time or all at once, or hold something at its version.</p>
+      </div>
+      <picture>
+        <source srcset="images/updates-dark.webp" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="images/updates-light.webp" width="900" height="640" loading="lazy" alt="The Updates page with five updates. Each shows the old and the new version and an Update button, and there is one button to update all.">
+      </picture>
+    </div>
+    <div class="feature">
+      <div>
+        <h2>See if anything needs attention</h2>
+        <p>Look for known security problems, see what Homebrew is phasing out, clean up what is no longer needed, and run Homebrew's check of itself.</p>
+      </div>
+      <picture>
+        <source srcset="images/cleanup-dark.webp" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="images/cleanup-light.webp" width="900" height="640" loading="lazy" alt="The Clean up page in Health. It shows how much space can be freed: old versions, kept downloads, and extras that nothing needs.">
+      </picture>
+    </div>
+
+    <ul class="more">
+      <li><h3>What is on this Mac</h3><p>Everything you installed with Homebrew, and which extras came along with it.</p></li>
+      <li><h3>No Terminal needed</h3><p>Brewski asks for the admin password when a step needs one, and says in plain words what went wrong.</p></li>
+      <li><h3>Works from the keyboard</h3><p>Everything is also in the menus at the top of the screen, with a shortcut.</p></li>
+    </ul>
+  </section>
+
+  <section id="install" class="raised">
+    <div class="wide">
+      <h2>Install Brewski</h2>
+      <div class="ways">
+        <div>
+          <h3>With Homebrew</h3>
+          <p>Paste this in Terminal:</p>
+          <code class="command">brew install --cask giorgosfl/tap/brewski</code>
+        </div>
+        <div>
+          <h3>With a download</h3>
+          <ol>
+            <li>Download the zip from the <a href="https://github.com/Giorgosfl/brewski/releases/latest">newest release</a> and open it.</li>
+            <li>Move <strong>Brewski.app</strong> to Applications and open it.</li>
+          </ol>
+        </div>
+        <p>The app is signed, and Apple has checked it for malicious software.</p>
+        <p>Brewski looks for newer versions of itself, as often as you choose. It only installs one when you click <strong>Update and Restart</strong>.</p>
+        <div class="needs">
+          <h3>What you need</h3>
+          <ul>
+            <li>A Mac with Apple silicon (M1 or newer). Brewski doesn't run on Macs with an Intel processor.</li>
+            <li>macOS 15 or later.</li>
+            <li><a href="https://brew.sh">Homebrew</a> 7.0.13 or newer. Without it you can only browse, and Brewski says how to get it.</li>
+          </ul>
+          <p>This is an early version. It has mostly been tested with a pretend Homebrew and on one Mac with macOS 27.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="privacy" class="wide">
+    <h2>What goes over the internet</h2>
+    <p class="lead">Brewski has no account, no ads and no statistics of its own. This is what it does online:</p>
+    <ul class="sent">
+      <li><h3>While it is open</h3><p>Gets the list of apps and tools, and what is installed most. Says nothing about what is on your Mac.</p><p>From formulae.brew.sh, Homebrew's website</p></li>
+      <li><h3>When it checks for updates, as often as you choose</h3><p>Runs <code>brew update</code>.</p><p>From Homebrew's servers and GitHub</p></li>
+      <li><h3>At the same moments</h3><p>Asks which Brewski is the newest, and downloads it if you say so. Says nothing about you or your Mac.</p><p>From GitHub</p></li>
+      <li><h3>When you install or update something</h3><p>Homebrew downloads it.</p><p>From where Homebrew or the makers keep it</p></li>
+      <li><h3>When you press the button for the security check, never by itself</h3><p>Homebrew sends the web address of the source project and the version of your command-line tools, and nothing about your apps.</p><p>To <a href="https://osv.dev">OSV.dev</a>, run by Google. Sometimes also to GitHub, to see whether there is a fix</p></li>
+    </ul>
+    <p>Your admin password only goes to macOS. Brewski doesn't keep it.</p>
+    <p>Homebrew collects <a href="https://docs.brew.sh/Analytics">statistics of its own</a> unless you turned that off. Brewski doesn't change that choice.</p>
+  </section>
+</main>
+
+<footer>
+  <div class="wide">
+    <p>Brewski is an independent project. It isn't made by Homebrew, and Homebrew has nothing to do with it.</p>
+    <ul>
+      <li><a href="https://github.com/Giorgosfl/brewski">Source on GitHub</a></li>
+      <li><a href="https://github.com/Giorgosfl/brewski/releases/latest">Newest release</a></li>
+      <li><a href="https://github.com/Giorgosfl/brewski/issues">Report a problem</a></li>
+      <li><a href="https://github.com/Giorgosfl/brewski/blob/main/LICENSE">MIT license</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>
