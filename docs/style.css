@@ -1,0 +1,102 @@
+/* The colours are those of the app: Palette.swift, and the gold of its icon. */
+:root {
+  color-scheme: light dark;
+  --background: #fff; --raised: #f4f4f7; --text: #0e0e12; --second: #4a4a53;
+  --link: #0b5fc4; --line: #0000141a; --gold: #f7b41a; --gold-top: #ffc73d; --on-gold: #231600;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #131316; --raised: #1c1c21; --text: #f4f4f7; --second: #bdbdc7;
+    --link: #7db8ff; --line: #ffffff1c; --gold: #e09a00; --gold-top: #f0ae1c;
+  }
+}
+
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--background); color: var(--text); overflow-x: clip;
+  font: 17px/1.55 -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif;
+}
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--link); text-underline-offset: 0.15em; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; border-radius: 6px; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+h1, h2 { font-weight: 800; letter-spacing: -0.025em; line-height: 1.05; text-wrap: balance; }
+h1 { font-size: clamp(2.4rem, 6.2vw, 4.4rem); }
+h2 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); }
+h3 { font-size: 1.1rem; line-height: 1.35; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.wide { max-width: 1160px; margin-inline: auto; padding-inline: 24px; }
+.skip { position: absolute; left: 24px; top: -60px; z-index: 1; padding: 10px 16px; background: #231600; color: #fff; }
+.skip:focus { top: 8px; }
+
+/* The gold top, with the edge of a bottle cap. The window hangs over it. */
+.top { position: relative; background: linear-gradient(var(--gold-top), var(--gold)); color: var(--on-gold); padding-bottom: clamp(150px, 24vw, 290px); }
+.top::after {
+  content: ""; position: absolute; inset: 100% 0 auto; height: 14px;
+  background: radial-gradient(circle at 50% 0, var(--gold) 13px, transparent 13.5px) center top / 30px 14px repeat-x;
+}
+.top a { color: inherit; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 26px; padding-block: 14px; }
+nav a { padding-block: 10px; font-weight: 600; text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+nav .name { display: flex; align-items: center; gap: 8px; margin-right: auto; font-size: 1.15rem; font-weight: 800; }
+.hello { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 48px; padding-block: clamp(20px, 4vw, 52px) 44px; }
+.hello p { max-width: 36em; margin-top: 18px; font-size: 1.2rem; }
+.hello .small { font-size: 1rem; }
+.hello > img { width: clamp(220px, 27vw, 320px); }
+.buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
+.top .button { padding: 13px 24px; border: 2px solid var(--on-gold); border-radius: 99px; font-weight: 700; text-decoration: none; }
+.top .main { background: var(--on-gold); color: #fff; }
+.top .button:hover { text-decoration: underline; }
+
+.window { position: relative; z-index: 1; margin-top: calc(-1 * clamp(150px, 24vw, 290px)); }
+.shot { width: 100%; border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 24px 60px -12px #0006; }
+figure { margin: 0; }
+figcaption { margin-top: 18px; color: var(--second); font-size: 0.95rem; text-align: center; }
+
+section { padding-block: clamp(56px, 8vw, 104px); }
+.feature { display: grid; grid-template-columns: 5fr 8fr; align-items: center; gap: clamp(28px, 5vw, 72px); }
+.feature + .feature { margin-top: clamp(64px, 9vw, 120px); }
+.feature p { margin-top: 16px; color: var(--second); }
+.more { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 48px; margin-top: clamp(64px, 9vw, 120px); padding: 0; list-style: none; }
+.more p { margin-top: 6px; color: var(--second); }
+
+.raised { background: var(--raised); }
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 64px; margin-top: 36px; }
+.ways p, .ways ol, .ways ul { margin-top: 10px; }
+.ways ol, .ways ul { padding-left: 1.3em; }
+.ways li + li { margin-top: 6px; }
+.command { display: block; margin-top: 14px; padding: 16px 18px; border-radius: 12px; background: #131316; color: #f4f4f7; font-size: 0.95rem; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+.needs { grid-column: 1 / -1; margin-top: 16px; padding-top: 32px; border-top: 1px solid var(--line); }
+
+.lead { max-width: 40em; margin-top: 16px; font-size: 1.15rem; }
+.sent { margin: 36px 0 0; padding: 0; list-style: none; }
+.sent li { display: grid; grid-template-columns: 4fr 6fr 3fr; gap: 6px 40px; padding-block: 18px; border-top: 1px solid var(--line); }
+.sent p { color: var(--second); }
+.sent + p { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
+#privacy > p + p { margin-top: 12px; }
+
+footer { background: var(--gold); color: var(--on-gold); padding-block: 44px; }
+footer a { color: inherit; font-weight: 600; }
+footer p { max-width: 44em; }
+footer ul { display: flex; flex-wrap: wrap; gap: 4px 26px; margin-top: 18px; padding: 0; list-style: none; }
+footer li a { display: inline-block; padding-block: 8px; }
+
+@media (max-width: 800px) {
+  .feature, .ways, .sent li { grid-template-columns: 1fr; }
+  .more { grid-template-columns: 1fr 1fr; }
+  .hello { grid-template-columns: 1fr; gap: 0; }
+  .hello > img { display: none; }
+}
+@media (max-width: 560px) {
+  nav { gap: 0 20px; }
+  nav .name { width: 100%; }
+  .more { grid-template-columns: 1fr; }
+  /* A whole window would be too small to read: show the part that matters. */
+  .window .shot, .feature .shot:not(.crop) { aspect-ratio: 1; object-fit: cover; object-position: left top; }
+  /* From just beside the sidebar. */
+  .feature .shot:not(.crop) { aspect-ratio: 1.05; object-position: right top; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
